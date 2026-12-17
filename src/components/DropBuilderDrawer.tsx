@@ -24,11 +24,15 @@ import {
   copyToClipboard,
   downloadTextFile,
   encodeSharePayload,
-  fetchYouTubeOEmbed,
   formatTimecode,
   sanitizeReleaseForShare,
 } from "../utils/shareState";
+import {
+  buildAutoFilledReleaseFromYouTube,
+  fetchYouTubeMetadata,
+} from "../utils/youtubeAutofill";
 import { SmoothCollapse } from "./SmoothCollapse";
+import { InfoTip } from "./InfoTip";
 
 interface DropBuilderDrawerProps {
   open: boolean;
@@ -158,26 +162,24 @@ export function DropBuilderDrawer({
       return;
     }
     setFetchingYt(true);
-    const info = await fetchYouTubeOEmbed(raw);
+    const info = await fetchYouTubeMetadata(raw);
     setFetchingYt(false);
     if (!info) {
       onNotify("Use a single YouTube video URL (watch?v=... or youtu.be/...), not a channel link.");
       return;
     }
-    const updated: ReleaseItem = {
-      ...draft,
-      title: info.title || draft.title,
-      coverUrl: info.thumbnailUrl || draft.coverUrl,
-      links: { ...draft.links, youtube: raw },
-      credits: info.author
-        ? [{ role: "Channel / Studio", name: info.author }, ...draft.credits.slice(1)]
-        : draft.credits,
-    };
+    const updated = buildAutoFilledReleaseFromYouTube(draft, info, raw);
     pushLive(updated);
-    if (info.metadataLoaded) {
-      onNotify(`Loaded "${info.title}" and thumbnail from YouTube.`);
+    if (info.source === "youtube-watch") {
+      onNotify(
+        `Auto-filled "${updated.title}" · ${updated.cues.length} scenes, ${updated.credits.length} credits (${updated.runtimeLabel}).`
+      );
+    } else if (info.metadataLoaded) {
+      onNotify(
+        `Loaded "${updated.title}", cover, and starter scenes from YouTube.`
+      );
     } else {
-      onNotify("Loaded YouTube embed and thumbnail; title lookup was blocked offline.");
+      onNotify("Loaded YouTube embed and thumbnail; full lookup was blocked offline.");
     }
   };
 
@@ -456,9 +458,15 @@ export function DropBuilderDrawer({
         <div className="drawer-body">
           {/* YouTube Auto-fill */}
           <div className="field-group">
-            <label className="field-label" htmlFor="builder-yt">
-              YouTube Video / Trailer URL (optional)
-            </label>
+            <div className="field-label-row">
+              <InfoTip
+                label="YouTube Auto-Fill"
+                text="Paste any YouTube video or trailer link and click Auto-Fill to pull its title, cover art, runtime, scene chapters, credits, and links."
+              />
+              <label className="field-label" htmlFor="builder-yt">
+                YouTube Video / Trailer URL (optional)
+              </label>
+            </div>
             <div style={{ display: "flex", gap: 8 }}>
               <input
                 id="builder-yt"
@@ -514,9 +522,15 @@ export function DropBuilderDrawer({
 
           <div className="form-grid-2">
             <div className="field-group">
-              <label className="field-label" htmlFor="builder-cat">
-                Catalog Number
-              </label>
+              <div className="field-label-row">
+                <InfoTip
+                  label="Catalog Number"
+                  text="Your studio tracking code for this drop (for example, TMD-004 means release #4). Printed on the cover sleeve, catalog card, and press kit."
+                />
+                <label className="field-label" htmlFor="builder-cat">
+                  Catalog Number
+                </label>
+              </div>
               <input
                 id="builder-cat"
                 type="text"
@@ -527,9 +541,15 @@ export function DropBuilderDrawer({
             </div>
 
             <div className="field-group">
-              <label className="field-label" htmlFor="builder-italic">
-                Italic Serif Word (from title)
-              </label>
+              <div className="field-label-row">
+                <InfoTip
+                  label="Italic Serif Word"
+                  text="One word from your title that switches to slanted serif lettering on the big hero headline (for example, 'Komorebi' in Komorebi Signal)."
+                />
+                <label className="field-label" htmlFor="builder-italic">
+                  Italic Serif Word (from title)
+                </label>
+              </div>
               <input
                 id="builder-italic"
                 type="text"
@@ -542,9 +562,15 @@ export function DropBuilderDrawer({
 
           <div className="form-grid-2">
             <div className="field-group">
-              <label className="field-label" htmlFor="builder-runtime">
-                Runtime Label
-              </label>
+              <div className="field-label-row">
+                <InfoTip
+                  label="Runtime Label"
+                  text="The formatted length shown on badges and press cards (for example, 02:48 means 2 minutes and 48 seconds)."
+                />
+                <label className="field-label" htmlFor="builder-runtime">
+                  Runtime Label
+                </label>
+              </div>
               <input
                 id="builder-runtime"
                 type="text"
@@ -555,9 +581,15 @@ export function DropBuilderDrawer({
             </div>
 
             <div className="field-group">
-              <label className="field-label" htmlFor="builder-aspect">
-                FPS / Aspect Stamp
-              </label>
+              <div className="field-label-row">
+                <InfoTip
+                  label="FPS / Aspect Stamp"
+                  text="For films: frame rate and screen shape (like 24 FPS · 16:9 or 2.39:1 widescreen). For music singles: tempo and key (like 94 BPM · D MAJ)."
+                />
+                <label className="field-label" htmlFor="builder-aspect">
+                  FPS / Aspect Stamp
+                </label>
+              </div>
               <input
                 id="builder-aspect"
                 type="text"
@@ -582,9 +614,15 @@ export function DropBuilderDrawer({
           </div>
 
           <div className="field-group">
-            <label className="field-label" htmlFor="builder-logline">
-              Logline / Release Notes
-            </label>
+            <div className="field-label-row">
+              <InfoTip
+                label="Logline / Release Notes"
+                text="A 1–2 sentence pitch describing the story, mood, or sound. Shown below the cover sleeve and on your Press Sheet."
+              />
+              <label className="field-label" htmlFor="builder-logline">
+                Logline / Release Notes
+              </label>
+            </div>
             <textarea
               id="builder-logline"
               rows={3}
@@ -625,9 +663,15 @@ export function DropBuilderDrawer({
           </div>
 
           <div className="field-group">
-            <label className="field-label" htmlFor="builder-audio-url">
-              External Audio URL or Upload File (blank uses live Stem Synth)
-            </label>
+            <div className="field-label-row">
+              <InfoTip
+                label="Audio Source & Stem Synth"
+                text="Optional MP3 or WAV audio file. Leave blank to use the built-in 3-stem synthesizer so listeners can solo and mix layers."
+              />
+              <label className="field-label" htmlFor="builder-audio-url">
+                External Audio URL or Upload File (blank uses live Stem Synth)
+              </label>
+            </div>
             <div style={{ display: "flex", gap: 8 }}>
               <input
                 id="builder-audio-url"
@@ -687,9 +731,15 @@ export function DropBuilderDrawer({
             </div>
 
             <div className="field-group">
-              <label className="field-label" htmlFor="builder-bpm">
-                BPM
-              </label>
+              <div className="field-label-row">
+                <InfoTip
+                  label="BPM"
+                  text="Beats per minute (tempo). Sets the speed of the built-in stem player and appears on music press cards."
+                />
+                <label className="field-label" htmlFor="builder-bpm">
+                  BPM
+                </label>
+              </div>
               <input
                 id="builder-bpm"
                 type="number"
@@ -704,9 +754,15 @@ export function DropBuilderDrawer({
             </div>
 
             <div className="field-group">
-              <label className="field-label" htmlFor="builder-key">
-                Musical Key
-              </label>
+              <div className="field-label-row">
+                <InfoTip
+                  label="Musical Key"
+                  text="The harmonic scale of the track (such as F#m9 or Dmaj9), shown on the stage header and press sheet."
+                />
+                <label className="field-label" htmlFor="builder-key">
+                  Musical Key
+                </label>
+              </div>
               <input
                 id="builder-key"
                 type="text"
@@ -839,15 +895,21 @@ export function DropBuilderDrawer({
 
           {/* Cues Editor */}
           <div className="liquid-glass builder-details">
-            <button
-              type="button"
-              className="accordion-trigger"
-              aria-expanded={cuesOpen}
-              onClick={() => setCuesOpen((o) => !o)}
-            >
-              <span className="field-label">Scene / Lyric Cues ({draft.cues.length})</span>
-              <ChevronDown size={15} className="accordion-chevron" aria-hidden="true" />
-            </button>
+            <div className="accordion-head">
+              <InfoTip
+                label="Scene / Lyric Cues"
+                text="Timestamped story beats, film chapters, or lyric lines synced to the playback scrubber and Screening Room captions."
+              />
+              <button
+                type="button"
+                className="accordion-trigger"
+                aria-expanded={cuesOpen}
+                onClick={() => setCuesOpen((o) => !o)}
+              >
+                <span className="field-label">Scene / Lyric Cues ({draft.cues.length})</span>
+                <ChevronDown size={15} className="accordion-chevron" aria-hidden="true" />
+              </button>
+            </div>
             <SmoothCollapse open={cuesOpen} exitMs={200}>
               <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 10 }}>
                 {draft.cues.map((cue, idx) => (
@@ -908,15 +970,21 @@ export function DropBuilderDrawer({
 
           {/* AI Provenance Stack Editor */}
           <div className="liquid-glass builder-details">
-            <button
-              type="button"
-              className="accordion-trigger"
-              aria-expanded={provenanceOpen}
-              onClick={() => setProvenanceOpen((o) => !o)}
-            >
-              <span className="field-label">AI Provenance Stack ({draft.provenance.length})</span>
-              <ChevronDown size={15} className="accordion-chevron" aria-hidden="true" />
-            </button>
+            <div className="accordion-head">
+              <InfoTip
+                label="AI Provenance Stack"
+                text="A transparent breakdown of which AI tools assisted each stage and what a human artist edited or finished by hand."
+              />
+              <button
+                type="button"
+                className="accordion-trigger"
+                aria-expanded={provenanceOpen}
+                onClick={() => setProvenanceOpen((o) => !o)}
+              >
+                <span className="field-label">AI Provenance Stack ({draft.provenance.length})</span>
+                <ChevronDown size={15} className="accordion-chevron" aria-hidden="true" />
+              </button>
+            </div>
             <SmoothCollapse open={provenanceOpen} exitMs={200}>
               <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 10 }}>
                 {draft.provenance.map((step, idx) => (

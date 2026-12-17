@@ -12,6 +12,7 @@ import {
   type PressKitOptions,
 } from "../utils/pressKit";
 import { copyToClipboard } from "../utils/shareState";
+import { InfoTip } from "./InfoTip";
 
 interface PressKitModalProps {
   open: boolean;
@@ -282,7 +283,13 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
             {/* Right Rail: Art Direction & Zip Manifest */}
             <aside className="press-controls-col" aria-label="Kit styling and contents">
               <div className="press-control-section">
-                <span className="field-label">Art Direction</span>
+                <div className="field-label-row">
+                  <InfoTip
+                    label="Art Direction"
+                    text="Cinema Bleed fills the full card with your artwork; Archival Plate frames a square cover over a soft blurred wash."
+                  />
+                  <span className="field-label">Art Direction</span>
+                </div>
                 <div className="liquid-glass segmented-strip press-layout-strip">
                   <button
                     type="button"
@@ -304,7 +311,13 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
               </div>
 
               <div className="press-control-section">
-                <span className="field-label">Release Stamp</span>
+                <div className="field-label-row">
+                  <InfoTip
+                    label="Release Stamp"
+                    text="A short status badge printed in the top-right corner of exported artwork cards (like PREMIERE, DIRECTOR'S CUT, or OUT NOW)."
+                  />
+                  <span className="field-label">Release Stamp</span>
+                </div>
                 <div className="press-stamp-grid">
                   {stamps.map((stamp) => (
                     <button
@@ -323,7 +336,13 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
               <div className="press-control-section">
                 {options.layout === "bleed" && (
                   <div className="press-toggle-row">
-                    <span className="field-label">Widescreen Matte</span>
+                    <div className="field-label-row">
+                      <InfoTip
+                        label="Widescreen Matte"
+                        text="Adds theatrical black letterbox bars so wide 2.39:1 shots fit cleanly without cropping the sides."
+                      />
+                      <span className="field-label">Widescreen Matte</span>
+                    </div>
                     <button
                       type="button"
                       className={`press-stamp-chip ${options.cinemaMatte ? "is-active" : ""}`}
@@ -338,7 +357,13 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
                 )}
 
                 <div className="press-toggle-row">
-                  <span className="field-label">Hairline Border</span>
+                  <div className="field-label-row">
+                    <InfoTip
+                      label="Hairline Border"
+                      text="Draws a subtle studio frame line around the inside edge of exported PNG artwork cards."
+                    />
+                    <span className="field-label">Hairline Border</span>
+                  </div>
                   <button
                     type="button"
                     className={`press-stamp-chip ${options.showFrame ? "is-active" : ""}`}
@@ -352,7 +377,13 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
 
               <div className="press-control-section press-manifest-section">
                 <div className="press-toggle-row">
-                  <span className="field-label">Bundle Manifest</span>
+                  <div className="field-label-row">
+                    <InfoTip
+                      label="Bundle Manifest"
+                      text="All 6 studio files included in the Press Kit .zip download: PNG artwork cards, EPK text sheet, HTML embed snippet, and JSON config."
+                    />
+                    <span className="field-label">Bundle Manifest</span>
+                  </div>
                   <span className="tabular" style={{ fontSize: "0.74rem", color: "var(--fg-muted)" }}>
                     6 files
                   </span>

@@ -16,6 +16,7 @@ import type { ReleaseItem, ReviewCategory, ReviewPin, StudioMode } from "../type
 import type { StemMixState, StudioStemEngine } from "../audio/stemEngine";
 import { extractYouTubeId, formatTimecode } from "../utils/shareState";
 import { SmoothCollapse } from "./SmoothCollapse";
+import { InfoTip } from "./InfoTip";
 
 interface HeroStageProps {
   release: ReleaseItem;
@@ -457,18 +458,30 @@ export function HeroStage({
 
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             {stageView === "video" && youtubeId && (
-              <button
-                type="button"
-                className="liquid-glass btn-glass-pill"
-                style={{ padding: "5px 12px", fontSize: "0.75rem" }}
-                onClick={() => setForceStoryboard((f) => !f)}
-              >
-                {forceStoryboard ? "YouTube Embed" : "Storyboard Mode"}
-              </button>
+              <div className="field-label-row">
+                <InfoTip
+                  label="Storyboard Mode"
+                  text="Switch between the embedded YouTube player and the studio's animated storyboard canvas with live scene captions."
+                />
+                <button
+                  type="button"
+                  className="liquid-glass btn-glass-pill"
+                  style={{ padding: "5px 12px", fontSize: "0.75rem" }}
+                  onClick={() => setForceStoryboard((f) => !f)}
+                >
+                  {forceStoryboard ? "YouTube Embed" : "Storyboard Mode"}
+                </button>
+              </div>
             )}
-            <span className="tabular" style={{ fontSize: "0.78rem", color: "var(--fg-soft)" }}>
-              {release.audio.bpm} BPM · {release.audio.musicalKey}
-            </span>
+            <div className="field-label-row">
+              <InfoTip
+                label="BPM & Musical Key"
+                text="Tempo (beats per minute) and harmonic key of this score. When no external audio track is attached, you can solo or mix the 3 built-in instrument stems below."
+              />
+              <span className="tabular" style={{ fontSize: "0.78rem", color: "var(--fg-soft)" }}>
+                {release.audio.bpm} BPM · {release.audio.musicalKey}
+              </span>
+            </div>
           </div>
         </div>
 

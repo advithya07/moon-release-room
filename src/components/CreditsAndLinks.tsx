@@ -9,6 +9,7 @@ import {
   sanitizeReleaseForShare,
 } from "../utils/shareState";
 import { SmoothCollapse } from "./SmoothCollapse";
+import { InfoTip } from "./InfoTip";
 
 interface CreditsAndLinksProps {
   release: ReleaseItem;
@@ -57,15 +58,21 @@ export function CreditsAndLinks({ release, onCreateShareUrl, onNotify }: Credits
       <div className="liquid-glass glass-panel">
         <div className="panel-head-row">
           <h2 className="section-heading">Credits &amp; Craft</h2>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className={`liquid-glass btn-glass-pill ${inspectAI ? "is-active" : ""}`}
-              onClick={() => setInspectAI((prev) => !prev)}
-            >
-              <Layers size={14} />
-              <span>{inspectAI ? "Hide AI Stack" : "Inspect AI Stack"}</span>
-            </button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <div className="field-label-row">
+              <InfoTip
+                label="AI Provenance Stack"
+                text="Opens a transparent breakdown showing which AI tools assisted each stage and what a human artist edited by hand."
+              />
+              <button
+                type="button"
+                className={`liquid-glass btn-glass-pill ${inspectAI ? "is-active" : ""}`}
+                onClick={() => setInspectAI((prev) => !prev)}
+              >
+                <Layers size={14} />
+                <span>{inspectAI ? "Hide AI Stack" : "Inspect AI Stack"}</span>
+              </button>
+            </div>
             <button
               type="button"
               className="liquid-glass btn-glass-pill"
@@ -156,21 +163,27 @@ export function CreditsAndLinks({ release, onCreateShareUrl, onNotify }: Credits
             <span>Copy Smart Link</span>
           </button>
 
-          <button
-            type="button"
-            className="liquid-glass btn-glass-pill"
-            onClick={() => {
-              void buildSmartUrl().then((url) =>
-                handleCopy(
-                  buildEmbedSnippet(release, url),
-                  "Copied responsive iframe embed code."
-                )
-              );
-            }}
-          >
-            <Code2 size={14} />
-            <span>Copy Embed Code</span>
-          </button>
+          <div className="field-label-row">
+            <InfoTip
+              label="Embed Code"
+              text="Copies an HTML iframe snippet so you can drop this interactive release player onto another website or blog."
+            />
+            <button
+              type="button"
+              className="liquid-glass btn-glass-pill"
+              onClick={() => {
+                void buildSmartUrl().then((url) =>
+                  handleCopy(
+                    buildEmbedSnippet(release, url),
+                    "Copied responsive iframe embed code."
+                  )
+                );
+              }}
+            >
+              <Code2 size={14} />
+              <span>Copy Embed Code</span>
+            </button>
+          </div>
         </div>
       </div>
     </section>

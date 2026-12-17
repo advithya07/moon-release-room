@@ -316,7 +316,7 @@ export function App() {
       if (!target) return;
       if (
         target.closest(
-          ".workspace-card, .hero-nav-pill, .mobile-release-bar .nav-select-pill, .circle-action-btn, .hero-capsule, .overlay-backdrop, .modal-center-wrap, .toast-pill"
+          ".workspace-card, .hero-nav-pill, .mobile-release-bar .nav-select-pill, .circle-action-btn, .hero-capsule, .overlay-backdrop, .modal-center-wrap, .toast-pill, .info-popover, .info-tip-btn"
         )
       ) {
         return;
@@ -639,7 +639,11 @@ export function App() {
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.key === "Escape") {
+        if (document.querySelector(".info-popover")) {
+          return;
+        }
         if (shortcutsOpen) {
           setShortcutsOpen(false);
         } else if (pressKitOpen) {
