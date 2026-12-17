@@ -640,8 +640,8 @@ export function buildAutoFilledReleaseFromYouTube(
       ? Math.max(5, Math.min(3600, Math.round(meta.durationSec)))
       : draft.audio.durationSec > 0
         ? draft.audio.durationSec
-        : 120;
-  const runtimeLabel = formatTimecode(durationSec);
+        : 0;
+  const runtimeLabel = durationSec > 0 ? formatTimecode(durationSec) : "";
 
   const desc = meta.description || "";
   const bpmMatch = desc.match(/\b(\d{2,3})\s*bpm\b/i) || nextTitle.match(/\b(\d{2,3})\s*bpm\b/i);
@@ -649,10 +649,14 @@ export function buildAutoFilledReleaseFromYouTube(
     ? Math.max(40, Math.min(200, Number(bpmMatch[1])))
     : draft.audio.bpm > 0
       ? draft.audio.bpm
-      : 84;
+      : kind === "Music Single"
+        ? 84
+        : 0;
 
   const keyMatch = desc.match(/\bkey\s*(?:of|:)?\s*([A-G][#b]?\s*(?:maj|min|m|major|minor)\d?)\b/i);
-  const nextKey = keyMatch ? keyMatch[1].replace(/\s+/g, "") : draft.audio.musicalKey.trim() || "F#m9";
+  const nextKey = keyMatch
+    ? keyMatch[1].replace(/\s+/g, "")
+    : draft.audio.musicalKey.trim() || (kind === "Music Single" ? "F#m9" : "");
 
   const narrativeLines = extractCleanNarrativeLines(desc);
   const firstNarrative = narrativeLines[0] || "";

@@ -264,6 +264,8 @@ export function App() {
   const prevPlaybackSourceRef = useRef<string>("stems");
   const builderOpenRef = useRef(builderOpen);
   builderOpenRef.current = builderOpen;
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
 
   const notify = useCallback((message: string) => {
     setRenderedToast(message);
@@ -590,7 +592,7 @@ export function App() {
       setForceStoryboard(false);
       setStageView(activeVideoUrl || activeYoutubeId ? "video" : "audio");
     } else if (videoChanged || ytChanged || sourceChanged) {
-      if ((playbackSource === "youtube" || playbackSource === "video") && isPlaying) {
+      if ((playbackSource === "youtube" || playbackSource === "video") && isPlayingRef.current) {
         engineRef.current.pause();
         setIsPlaying(false);
       }
@@ -607,7 +609,6 @@ export function App() {
     activeVideoUrl,
     activeYoutubeId,
     playbackSource,
-    isPlaying,
   ]);
 
   // Pause video/YouTube playback if Cinema closes while video is active
@@ -745,11 +746,18 @@ export function App() {
     [playbackSource, forceStoryboard]
   );
 
-  const handleVideoDuration = useCallback((durationSec: number) => {
+  const handleVideoError = useCallback(() => {
+    engineRef.current?.pause();
+    setIsPlaying(false);
+    notify("Could not play that video file in the browser. Try an H.264 MP4 or WebM file.");
+  }, [notify]);
+
+  const syncActiveDuration = useCallback((durationSec: number) => {
     if (durationSec <= 0) return;
     setReleases((prev) =>
       prev.map((rel) =>
-        rel.id === prevReleaseIdRef.current && rel.audio.durationSec <= 0
+        rel.id === prevReleaseIdRef.current &&
+        (rel.audio.durationSec <= 0 || Math.abs(rel.audio.durationSec - durationSec) >= 2)
           ? {
               ...rel,
               runtimeLabel: formatTimecode(durationSec),
@@ -780,21 +788,6 @@ export function App() {
     },
     [playbackSource, forceStoryboard]
   );
-
-  const handleYouTubeDuration = useCallback((durationSec: number) => {
-    if (durationSec <= 0) return;
-    setReleases((prev) =>
-      prev.map((rel) =>
-        rel.id === prevReleaseIdRef.current && rel.audio.durationSec <= 0
-          ? {
-              ...rel,
-              runtimeLabel: formatTimecode(durationSec),
-              audio: { ...rel.audio, durationSec },
-            }
-          : rel
-      )
-    );
-  }, []);
 
   const handleToggleStoryboard = useCallback(() => {
     if ((playbackSource === "youtube" || playbackSource === "video") && isPlaying) {
@@ -1105,10 +1098,11 @@ export function App() {
               onSeek={handleSeek}
               onVideoTime={handleVideoTime}
               onVideoState={handleVideoState}
-              onVideoDuration={handleVideoDuration}
+              onVideoDuration={syncActiveDuration}
+              onVideoError={handleVideoError}
               onYouTubeTime={handleYouTubeTime}
               onYouTubeState={handleYouTubeState}
-              onYouTubeDuration={handleYouTubeDuration}
+              onYouTubeDuration={syncActiveDuration}
               onToggleStem={handleToggleStem}
               onSoloStem={handleSoloStem}
               onStemVolume={handleStemVolume}

@@ -47,6 +47,7 @@ interface HeroStageProps {
   onVideoTime: (timeSec: number) => void;
   onVideoState: (playing: boolean, ended?: boolean) => void;
   onVideoDuration: (durationSec: number) => void;
+  onVideoError: () => void;
   onYouTubeTime: (timeSec: number) => void;
   onYouTubeState: (playing: boolean, ended?: boolean) => void;
   onYouTubeDuration: (durationSec: number) => void;
@@ -82,6 +83,7 @@ export function HeroStage({
   onVideoTime,
   onVideoState,
   onVideoDuration,
+  onVideoError,
   onYouTubeTime,
   onYouTubeState,
   onYouTubeDuration,
@@ -724,29 +726,63 @@ export function HeroStage({
         <SmoothCollapse open={stageView === "video"} exitMs={220} className="collapse-gap-18">
           <div className="cinema-frame">
             {localVideoActive ? (
-              <video
-                key={videoUrl}
-                ref={stageVideoRef}
-                src={videoUrl}
-                playsInline
-                preload="metadata"
-                style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000000", cursor: "pointer" }}
-                onClick={onTogglePlay}
-                onLoadedMetadata={(e) => {
-                  const dur = e.currentTarget.duration;
-                  if (Number.isFinite(dur) && dur > 0) {
-                    onVideoDuration(Math.round(dur));
-                  }
-                }}
-                onTimeUpdate={(e) => {
-                  if (!draggingScrubberRef.current) {
-                    onVideoTime(e.currentTarget.currentTime);
-                  }
-                }}
-                onPlay={() => onVideoState(true)}
-                onPause={() => onVideoState(false)}
-                onEnded={() => onVideoState(false, true)}
-              />
+              <div style={{ position: "relative", width: "100%", height: "100%", background: "#000000" }}>
+                <video
+                  key={videoUrl}
+                  ref={stageVideoRef}
+                  src={videoUrl}
+                  poster={release.coverUrl.trim() || undefined}
+                  playsInline
+                  preload="metadata"
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    objectFit: "contain",
+                    background: "#000000",
+                    cursor: "pointer",
+                  }}
+                  onClick={onTogglePlay}
+                  onLoadedMetadata={(e) => {
+                    const dur = e.currentTarget.duration;
+                    if (Number.isFinite(dur) && dur > 0) {
+                      onVideoDuration(Math.round(dur));
+                    }
+                  }}
+                  onTimeUpdate={(e) => {
+                    if (!draggingScrubberRef.current) {
+                      onVideoTime(e.currentTarget.currentTime);
+                    }
+                  }}
+                  onPlay={() => onVideoState(true)}
+                  onPause={() => onVideoState(false)}
+                  onEnded={() => onVideoState(false, true)}
+                  onError={onVideoError}
+                />
+                {!isPlaying && (
+                  <button
+                    type="button"
+                    onClick={onTogglePlay}
+                    aria-label="Play short film"
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      margin: "auto",
+                      width: 60,
+                      height: 60,
+                      borderRadius: "9999px",
+                      display: "grid",
+                      placeItems: "center",
+                      background: "rgba(0, 0, 0, 0.45)",
+                      color: "#ffffff",
+                      border: "1px solid rgba(255, 255, 255, 0.36)",
+                      backdropFilter: "blur(8px)",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <Play size={22} style={{ marginLeft: 3 }} />
+                  </button>
+                )}
+              </div>
             ) : youtubeActive ? (
               <iframe
                 key={youtubeId}

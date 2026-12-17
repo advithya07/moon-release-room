@@ -264,7 +264,7 @@ button {
 
 .hero-bg-video--project {
   object-position: center;
-  opacity: 0.72;
+  opacity: 0.9;
 }
 
 .hero-bg-cover {
@@ -274,7 +274,7 @@ button {
   height: 100%;
   object-fit: cover;
   object-position: center;
-  opacity: 0.56;
+  opacity: 0.78;
   pointer-events: none;
   animation: heroCoverDrift 26s ease-in-out infinite alternate;
 }
@@ -293,8 +293,8 @@ button {
   inset: 0;
   background: radial-gradient(
     ellipse at 50% 44%,
-    rgba(0, 0, 0, 0.16) 0%,
-    rgba(0, 0, 0, 0.62) 100%
+    rgba(0, 0, 0, 0.06) 0%,
+    rgba(0, 0, 0, 0.34) 100%
   );
   pointer-events: none;
   z-index: 2;
@@ -411,7 +411,7 @@ button {
   display: inline-flex;
   align-items: center;
   border-radius: 9999px;
-  padding: 6px 12px;
+  padding: 6px 14px 6px 12px;
   background: rgba(255, 255, 255, 0.08);
   transition: background-color 0.2s ease;
 }
@@ -433,7 +433,10 @@ button {
   font-weight: 500;
   cursor: pointer;
   outline: none;
-  max-width: 220px;
+  max-width: 210px;
+  padding-right: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .nav-select option {

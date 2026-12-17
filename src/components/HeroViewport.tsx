@@ -234,7 +234,9 @@ export function HeroViewport({
           aria-hidden="true"
         />
       ) : null}
-      <div className="hero-bg-vignette" aria-hidden="true" />
+      {(Boolean(videoUrl) || hasCustomCover) && (
+        <div className="hero-bg-vignette" aria-hidden="true" />
+      )}
       <div className="hero-bottom-feather" aria-hidden="true" />
 
       <TopBar
