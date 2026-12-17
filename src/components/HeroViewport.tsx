@@ -132,6 +132,9 @@ export function HeroViewport({
   }, [currentTime, isPlaying]);
 
   const renderHeadline = () => {
+    if (!activeRelease.title.trim()) {
+      return <span style={{ opacity: 0.42 }}>Untitled Drop</span>;
+    }
     const word = activeRelease.italicWord?.trim();
     const totalLen = Math.max(1, [...activeRelease.title].length);
 
@@ -212,16 +215,38 @@ export function HeroViewport({
       />
 
       <div className="hero-center">
-        <h1 key={activeRelease.id} className="hero-headline" aria-label={activeRelease.title}>
+        <h1
+          key={activeRelease.id}
+          className="hero-headline"
+          aria-label={activeRelease.title.trim() || "Untitled Drop"}
+        >
           {renderHeadline()}
         </h1>
 
-        <p className="hero-subline">
-          {activeRelease.subtitle}{" "}
-          <span style={{ whiteSpace: "nowrap" }}>
-            ({activeRelease.catalogNo}, {activeRelease.runtimeLabel}, {activeRelease.audio.bpm} BPM)
-          </span>
-        </p>
+        {(() => {
+          const metaParts = [
+            activeRelease.catalogNo.trim(),
+            activeRelease.runtimeLabel.trim(),
+            activeRelease.audio.bpm > 0 ? `${activeRelease.audio.bpm} BPM` : "",
+          ].filter(Boolean);
+          const hasSub = Boolean(activeRelease.subtitle.trim()) || metaParts.length > 0;
+          if (!hasSub) {
+            return (
+              <p className="hero-subline" style={{ opacity: 0.56 }}>
+                Empty studio draft — fill in details or paste a YouTube link in Drop Builder
+              </p>
+            );
+          }
+          return (
+            <p className="hero-subline">
+              {activeRelease.subtitle.trim()}
+              {activeRelease.subtitle.trim() && metaParts.length > 0 ? " " : ""}
+              {metaParts.length > 0 && (
+                <span style={{ whiteSpace: "nowrap" }}>({metaParts.join(", ")})</span>
+              )}
+            </p>
+          );
+        })()}
 
         <div className="hero-capsule-wrap">
           <div className="liquid-glass hero-capsule">
@@ -230,8 +255,10 @@ export function HeroViewport({
               <div className="hero-capsule-text">
                 <span className="hero-capsule-title">{activeRelease.kind}</span>
                 <span className="hero-capsule-sub">
-                  {formatTimecode(currentTime)} / {formatTimecode(activeRelease.audio.durationSec)} ·{" "}
-                  {activeRelease.audio.musicalKey}
+                  {formatTimecode(currentTime)} / {formatTimecode(activeRelease.audio.durationSec)}
+                  {activeRelease.audio.musicalKey.trim()
+                    ? ` · ${activeRelease.audio.musicalKey.trim()}`
+                    : ""}
                 </span>
               </div>
             </div>

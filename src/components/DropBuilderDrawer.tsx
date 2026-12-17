@@ -110,6 +110,21 @@ function probeAudioDuration(url: string): Promise<number | null> {
   });
 }
 
+const BLANK_CHORDS = [
+  [185.0, 220.0, 277.18, 329.63],
+  [146.83, 220.0, 277.18, 329.63],
+  [164.81, 246.94, 311.13, 369.99],
+  [138.59, 207.65, 246.94, 329.63],
+];
+
+const BLANK_MELODY = [554.37, 493.88, 440.0, 369.99, 440.0, 493.88, 659.25, 554.37];
+
+const BLANK_STEMS = [
+  { id: "chords" as const, label: "Chords", detail: "Warm pad harmony" },
+  { id: "melody" as const, label: "Melody", detail: "Lead motif" },
+  { id: "texture" as const, label: "Texture", detail: "Room & rhythm groove" },
+];
+
 export function DropBuilderDrawer({
   open,
   activeRelease,
@@ -274,24 +289,41 @@ export function DropBuilderDrawer({
   const handleCreateNewBlank = () => {
     const id = `studio-drop-${Date.now().toString().slice(-4)}`;
     const fresh: ReleaseItem = {
-      ...structuredClone(activeRelease),
       id,
       slug: id,
-      catalogNo: "TMD-NEW",
-      title: "Untitled Studio Drop",
-      italicWord: "Studio",
-      subtitle: "Fresh cut from The Moon Devs edit room",
-      youtubeUrl: "",
-      audio: {
-        ...structuredClone(activeRelease.audio),
-        audioUrl: "",
-      },
+      catalogNo: "",
+      title: "",
+      italicWord: "",
+      subtitle: "",
+      kind: "Short Film + OST",
       releaseDate: new Date().toISOString().slice(0, 10),
+      runtimeLabel: "",
+      aspectLabel: "",
+      coverUrl: "",
+      youtubeUrl: "",
+      logline: "",
+      accentId: "terracotta",
+      audio: {
+        durationSec: 0,
+        bpm: 0,
+        musicalKey: "",
+        chords: BLANK_CHORDS.map((c) => [...c]),
+        melody: [...BLANK_MELODY],
+        audioUrl: undefined,
+      },
+      stems: BLANK_STEMS.map((s) => ({ ...s })),
+      cues: [],
+      credits: [],
+      provenance: [],
+      links: {},
     };
     snapshotRef.current = structuredClone(fresh);
+    setCreditsOpen(false);
+    setCuesOpen(false);
+    setProvenanceOpen(false);
     pushLive(fresh);
     onSaveRelease(fresh);
-    onNotify("Started a new blank release draft.");
+    onNotify("Started a blank release draft.");
   };
 
   const handleCopyShareUrl = async () => {
@@ -341,7 +373,7 @@ export function DropBuilderDrawer({
   };
 
   const handleAddCredit = () => {
-    updateField("credits", [...draft.credits, { role: "Collaborator", name: "Studio Member" }]);
+    updateField("credits", [...draft.credits, { role: "", name: "" }]);
   };
 
   const handleRemoveCredit = (idx: number) => {
@@ -357,8 +389,9 @@ export function DropBuilderDrawer({
   };
 
   const handleAddCue = () => {
+    const maxSec = draft.audio.durationSec > 0 ? draft.audio.durationSec : 3600;
     const nextSec = Math.min(
-      draft.audio.durationSec,
+      maxSec,
       draft.cues.length > 0 ? draft.cues[draft.cues.length - 1].timeSec + 20 : 0
     );
     updateField("cues", [
@@ -366,7 +399,7 @@ export function DropBuilderDrawer({
       {
         timeSec: nextSec,
         label: `${formatTimecode(nextSec)} · Scene ${String(draft.cues.length + 1).padStart(2, "0")}`,
-        text: "New storyboard or lyric cue",
+        text: "",
       },
     ]);
   };
@@ -387,10 +420,10 @@ export function DropBuilderDrawer({
     updateField("provenance", [
       ...draft.provenance,
       {
-        layer: "New Pipeline Stage",
-        models: "Model / Tool",
-        direction: "Creative prompt or direction",
-        humanEdit: "Manual edit & finish",
+        layer: "",
+        models: "",
+        direction: "",
+        humanEdit: "",
       },
     ]);
   };
@@ -498,6 +531,7 @@ export function DropBuilderDrawer({
                 id="builder-title"
                 type="text"
                 className="input-pill"
+                placeholder="e.g. Komorebi Signal"
                 value={draft.title}
                 onChange={(e) => updateField("title", e.target.value)}
               />
@@ -535,6 +569,7 @@ export function DropBuilderDrawer({
                 id="builder-cat"
                 type="text"
                 className="input-pill tabular"
+                placeholder="e.g. TMD-005"
                 value={draft.catalogNo}
                 onChange={(e) => updateField("catalogNo", e.target.value)}
               />
@@ -554,6 +589,7 @@ export function DropBuilderDrawer({
                 id="builder-italic"
                 type="text"
                 className="input-pill"
+                placeholder="Word from title"
                 value={draft.italicWord || ""}
                 onChange={(e) => updateField("italicWord", e.target.value)}
               />
@@ -575,6 +611,7 @@ export function DropBuilderDrawer({
                 id="builder-runtime"
                 type="text"
                 className="input-pill tabular"
+                placeholder="e.g. 02:48"
                 value={draft.runtimeLabel}
                 onChange={(e) => updateField("runtimeLabel", e.target.value)}
               />
@@ -594,6 +631,7 @@ export function DropBuilderDrawer({
                 id="builder-aspect"
                 type="text"
                 className="input-pill tabular"
+                placeholder="e.g. 24 FPS · 16:9"
                 value={draft.aspectLabel}
                 onChange={(e) => updateField("aspectLabel", e.target.value)}
               />
@@ -608,6 +646,7 @@ export function DropBuilderDrawer({
               id="builder-subtitle"
               type="text"
               className="input-pill"
+              placeholder="Short one-line tagline"
               value={draft.subtitle}
               onChange={(e) => updateField("subtitle", e.target.value)}
             />
@@ -627,6 +666,7 @@ export function DropBuilderDrawer({
               id="builder-logline"
               rows={3}
               className="textarea-box"
+              placeholder="Describe the story, mood, or sound in 1–2 sentences..."
               value={draft.logline}
               onChange={(e) => updateField("logline", e.target.value)}
             />
@@ -642,6 +682,7 @@ export function DropBuilderDrawer({
                 type="text"
                 className="input-pill"
                 style={{ flex: 1 }}
+                placeholder="https://... or upload image"
                 value={draft.coverUrl}
                 onChange={(e) => updateField("coverUrl", e.target.value)}
               />
@@ -716,16 +757,35 @@ export function DropBuilderDrawer({
                 min={5}
                 max={3600}
                 className="input-pill tabular"
-                value={draft.audio.durationSec}
+                placeholder="e.g. 120"
+                value={draft.audio.durationSec > 0 ? draft.audio.durationSec : ""}
                 onChange={(e) => {
-                  const parsed = Number(e.target.value);
-                  if (!Number.isFinite(parsed) || parsed <= 0) return;
-                  const sec = Math.max(5, Math.min(3600, Math.round(parsed)));
+                  const raw = e.target.value;
+                  if (raw === "") {
+                    pushLive({
+                      ...draft,
+                      runtimeLabel: "",
+                      audio: { ...draft.audio, durationSec: 0 },
+                    });
+                    return;
+                  }
+                  const parsed = Number(raw);
+                  if (!Number.isFinite(parsed) || parsed < 0) return;
+                  const sec = Math.min(3600, Math.round(parsed));
                   pushLive({
                     ...draft,
-                    runtimeLabel: formatTimecode(sec),
+                    runtimeLabel: sec > 0 ? formatTimecode(sec) : "",
                     audio: { ...draft.audio, durationSec: sec },
                   });
+                }}
+                onBlur={() => {
+                  if (draft.audio.durationSec > 0 && draft.audio.durationSec < 5) {
+                    pushLive({
+                      ...draft,
+                      runtimeLabel: formatTimecode(5),
+                      audio: { ...draft.audio, durationSec: 5 },
+                    });
+                  }
                 }}
               />
             </div>
@@ -746,10 +806,23 @@ export function DropBuilderDrawer({
                 min={40}
                 max={200}
                 className="input-pill tabular"
-                value={draft.audio.bpm}
-                onChange={(e) =>
-                  updateField("audio", { ...draft.audio, bpm: Number(e.target.value) || 84 })
-                }
+                placeholder="e.g. 84"
+                value={draft.audio.bpm > 0 ? draft.audio.bpm : ""}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw === "") {
+                    updateField("audio", { ...draft.audio, bpm: 0 });
+                    return;
+                  }
+                  const parsed = Number(raw);
+                  if (!Number.isFinite(parsed) || parsed < 0) return;
+                  updateField("audio", { ...draft.audio, bpm: Math.min(200, Math.round(parsed)) });
+                }}
+                onBlur={() => {
+                  if (draft.audio.bpm > 0 && draft.audio.bpm < 40) {
+                    updateField("audio", { ...draft.audio, bpm: 40 });
+                  }
+                }}
               />
             </div>
 
@@ -767,6 +840,7 @@ export function DropBuilderDrawer({
                 id="builder-key"
                 type="text"
                 className="input-pill tabular"
+                placeholder="e.g. F#m9"
                 value={draft.audio.musicalKey}
                 onChange={(e) =>
                   updateField("audio", { ...draft.audio, musicalKey: e.target.value })
@@ -856,6 +930,7 @@ export function DropBuilderDrawer({
                       <input
                         type="text"
                         className="input-pill"
+                        placeholder="Role (e.g. Director)"
                         value={credit.role}
                         aria-label={`Credit role ${idx + 1}`}
                         onChange={(e) => handleUpdateCredit(idx, { role: e.target.value })}
@@ -863,6 +938,7 @@ export function DropBuilderDrawer({
                       <input
                         type="text"
                         className="input-pill"
+                        placeholder="Name"
                         value={credit.name}
                         aria-label={`Credit name ${idx + 1}`}
                         onChange={(e) => handleUpdateCredit(idx, { name: e.target.value })}
@@ -938,6 +1014,7 @@ export function DropBuilderDrawer({
                       <input
                         type="text"
                         className="input-pill"
+                        placeholder="What happens in this scene or lyric line?"
                         value={cue.text}
                         aria-label={`Cue text ${idx + 1}`}
                         onChange={(e) => handleUpdateCue(idx, { text: e.target.value })}
@@ -1107,10 +1184,11 @@ export function DropBuilderDrawer({
             className="btn-white-pill"
             onClick={() => {
               onSaveRelease(draft);
+              const label = draft.title.trim() || "Untitled Drop";
               onNotify(
                 isSupabaseConfigured
-                  ? `Saved "${draft.title}" to Supabase Studio Catalog.`
-                  : `Saved "${draft.title}" to your local Studio Catalog.`
+                  ? `Saved "${label}" to Supabase Studio Catalog.`
+                  : `Saved "${label}" to your local Studio Catalog.`
               );
               onClose();
             }}

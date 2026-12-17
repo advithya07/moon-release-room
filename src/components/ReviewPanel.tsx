@@ -171,7 +171,8 @@ export function ReviewPanel({
 
       {visiblePins.length === 0 ? (
         <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--fg-soft)" }}>
-          No {filter === "All" ? "" : `${filter.toLowerCase()} `}review pins for {release.title} yet.
+          No {filter === "All" ? "" : `${filter.toLowerCase()} `}review pins for{" "}
+          {release.title.trim() || "this drop"} yet.
         </p>
       ) : (
         <div className="pin-list">

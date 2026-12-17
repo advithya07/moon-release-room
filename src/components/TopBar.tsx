@@ -103,7 +103,7 @@ export function TopBar({
             >
               {releases.map((rel) => (
                 <option key={rel.id} value={rel.id}>
-                  {rel.title}
+                  {rel.title.trim() || "Untitled Drop"}
                 </option>
               ))}
             </select>
@@ -129,7 +129,9 @@ export function TopBar({
           >
             {releases.map((rel) => (
               <option key={rel.id} value={rel.id}>
-                {rel.catalogNo} · {rel.title}
+                {[rel.catalogNo.trim(), rel.title.trim() || "Untitled Drop"]
+                  .filter(Boolean)
+                  .join(" · ")}
               </option>
             ))}
           </select>

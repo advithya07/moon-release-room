@@ -94,28 +94,44 @@ export function CreditsAndLinks({ release, onCreateShareUrl, onNotify }: Credits
         </div>
 
         <div className="credits-list">
-          {release.credits.map((item, idx) => (
-            <div key={`${idx}-${item.role}`} className="credit-row">
-              <span className="credit-role">{item.role}</span>
-              <span className="credit-name">{item.name}</span>
-            </div>
-          ))}
+          {release.credits.length === 0 ? (
+            <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--fg-soft)" }}>
+              No credits added yet. Add collaborators in Drop Builder.
+            </p>
+          ) : (
+            release.credits.map((item, idx) => (
+              <div key={`${idx}-${item.role}`} className="credit-row">
+                <span className="credit-role">{item.role || "Role"}</span>
+                <span className="credit-name">{item.name || "—"}</span>
+              </div>
+            ))
+          )}
         </div>
 
         <SmoothCollapse open={inspectAI} exitMs={210} className="collapse-gap-18">
           <div className="provenance-list" aria-label="AI pipeline provenance">
-            {release.provenance.map((step) => (
-              <div key={step.layer} className="liquid-glass provenance-item">
-                <div className="provenance-layer">
-                  <span>{step.layer}</span>
-                  <span className="provenance-models">{step.models}</span>
+            {release.provenance.length === 0 ? (
+              <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--fg-soft)" }}>
+                No AI provenance layers logged yet.
+              </p>
+            ) : (
+              release.provenance.map((step, idx) => (
+                <div key={`${idx}-${step.layer}`} className="liquid-glass provenance-item">
+                  <div className="provenance-layer">
+                    <span>{step.layer || "Pipeline Stage"}</span>
+                    {step.models && <span className="provenance-models">{step.models}</span>}
+                  </div>
+                  {step.direction && (
+                    <p style={{ margin: "4px 0 0", color: "var(--fg-soft)" }}>{step.direction}</p>
+                  )}
+                  {step.humanEdit && (
+                    <p style={{ margin: "6px 0 0", color: "#ffffff" }}>
+                      <strong>Human post:</strong> {step.humanEdit}
+                    </p>
+                  )}
                 </div>
-                <p style={{ margin: "4px 0 0", color: "var(--fg-soft)" }}>{step.direction}</p>
-                <p style={{ margin: "6px 0 0", color: "#ffffff" }}>
-                  <strong>Human post:</strong> {step.humanEdit}
-                </p>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </SmoothCollapse>
       </div>
@@ -124,9 +140,11 @@ export function CreditsAndLinks({ release, onCreateShareUrl, onNotify }: Credits
       <div className="liquid-glass glass-panel">
         <div className="panel-head-row">
           <h2 className="section-heading">Listen &amp; Watch</h2>
-          <span className="tabular" style={{ fontSize: "0.78rem", color: "var(--fg-muted)" }}>
-            {release.catalogNo}
-          </span>
+          {release.catalogNo.trim() && (
+            <span className="tabular" style={{ fontSize: "0.78rem", color: "var(--fg-muted)" }}>
+              {release.catalogNo.trim()}
+            </span>
+          )}
         </div>
 
         <div className="links-stack">

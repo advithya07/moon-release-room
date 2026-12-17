@@ -70,23 +70,31 @@ function getSecondaryCredit(release: ReleaseItem) {
 }
 
 function formatTelemetryLine(release: ReleaseItem): string {
+  const runtime = release.runtimeLabel.trim();
+  const aspect = release.aspectLabel.trim();
+  const bpm = release.audio.bpm > 0 ? `${release.audio.bpm} BPM` : "";
+  const key = release.audio.musicalKey.trim().toUpperCase();
   if (release.kind === "Episodic Teaser") {
-    return `${release.runtimeLabel}  ·  ${release.aspectLabel}`;
+    return [runtime, aspect].filter(Boolean).join("  ·  ") || release.kind.toUpperCase();
   }
   if (release.kind === "Short Film + OST") {
-    return `${release.runtimeLabel}  ·  ${release.aspectLabel}  ·  ${release.audio.bpm} BPM`;
+    return [runtime, aspect, bpm].filter(Boolean).join("  ·  ") || release.kind.toUpperCase();
   }
-  return `${release.runtimeLabel}  ·  ${release.audio.bpm} BPM  ·  ${release.audio.musicalKey.toUpperCase()}`;
+  return [runtime, bpm, key].filter(Boolean).join("  ·  ") || release.kind.toUpperCase();
 }
 
 function getStoryFooterLabel(release: ReleaseItem): string {
+  const aspect = release.aspectLabel.trim();
+  const bpm = release.audio.bpm > 0 ? `${release.audio.bpm} BPM` : "";
+  const key = release.audio.musicalKey.trim().toUpperCase();
   if (release.kind === "Short Film + OST") {
-    return `WATCH SHORT FILM & SCORE STEMS  ·  ${release.aspectLabel}`;
+    return ["WATCH SHORT FILM & SCORE STEMS", aspect].filter(Boolean).join("  ·  ");
   }
   if (release.kind === "Episodic Teaser") {
-    return `WATCH TEASER & STEMS  ·  ${release.aspectLabel}`;
+    return ["WATCH TEASER & STEMS", aspect].filter(Boolean).join("  ·  ");
   }
-  return `LISTEN & SOLO STEMS  ·  ${release.audio.bpm} BPM · ${release.audio.musicalKey.toUpperCase()}`;
+  const musicMeta = [bpm, key].filter(Boolean).join(" · ");
+  return ["LISTEN & SOLO STEMS", musicMeta].filter(Boolean).join("  ·  ");
 }
 
 function getGrainPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
@@ -115,7 +123,11 @@ function getGrainPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
 }
 
 function loadCoverImage(src: string): Promise<HTMLImageElement | null> {
-  const existing = cachedImages.get(src);
+  const trimmed = src.trim();
+  if (!trimmed) {
+    return Promise.resolve(null);
+  }
+  const existing = cachedImages.get(trimmed);
   if (existing && existing.complete && existing.naturalWidth > 0) {
     return Promise.resolve(existing);
   }
@@ -123,11 +135,11 @@ function loadCoverImage(src: string): Promise<HTMLImageElement | null> {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
-      cachedImages.set(src, img);
+      cachedImages.set(trimmed, img);
       resolve(img);
     };
     img.onerror = () => resolve(null);
-    img.src = src;
+    img.src = trimmed;
   });
 }
 
@@ -584,7 +596,13 @@ function renderYouTubeCard(
     ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
     ctx.font = "600 16px system-ui, -apple-system, sans-serif";
     ctx.textBaseline = "middle";
-    drawTrackedText(ctx, `THE MOON DEVS  ·  ${release.catalogNo}`, 102, headerY, 1.5);
+    drawTrackedText(
+      ctx,
+      release.catalogNo.trim() ? `THE MOON DEVS  ·  ${release.catalogNo.trim()}` : "THE MOON DEVS",
+      102,
+      headerY,
+      1.5
+    );
 
     drawGlassBadge(ctx, options.stamp, w - 64, headerY - 17, 14, 18, 34, 1.6);
 
@@ -597,9 +615,10 @@ function renderYouTubeCard(
     drawTrackedText(ctx, release.kind.toUpperCase(), 64, kindY, 1.8);
 
     ctx.fillStyle = "#FFFFFF";
+    const displayTitle = release.title.trim() || "Untitled Drop";
     const { fontSize, lines } = fitSerifTitle(
       ctx,
-      release.title,
+      displayTitle,
       620,
       2,
       options.cinemaMatte ? 98 : 108,
@@ -676,7 +695,13 @@ function renderYouTubeCard(
     ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
     ctx.font = "600 15px system-ui, -apple-system, sans-serif";
     ctx.textBaseline = "middle";
-    drawTrackedText(ctx, `THE MOON DEVS  ·  ${release.catalogNo}`, 98, 87, 1.4);
+    drawTrackedText(
+      ctx,
+      release.catalogNo.trim() ? `THE MOON DEVS  ·  ${release.catalogNo.trim()}` : "THE MOON DEVS",
+      98,
+      87,
+      1.4
+    );
 
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "rgba(255, 255, 255, 0.68)";
@@ -684,7 +709,8 @@ function renderYouTubeCard(
     drawTrackedText(ctx, `${options.stamp}  ·  ${release.kind.toUpperCase()}`, 64, 212, 1.6);
 
     ctx.fillStyle = "#FFFFFF";
-    const { fontSize, lines } = fitSerifTitle(ctx, release.title, 560, 3, 94, 62);
+    const displayTitle = release.title.trim() || "Untitled Drop";
+    const { fontSize, lines } = fitSerifTitle(ctx, displayTitle, 560, 3, 94, 62);
     const titleLH = Math.round(fontSize * 0.98);
     drawSerifTitleLines(ctx, lines, release.italicWord, 64, 304, titleLH, fontSize);
 
@@ -791,7 +817,16 @@ function renderStoryCard(
     ctx.textBaseline = "middle";
     drawTrackedText(ctx, "THE MOON DEVS", 140, 114, 2.0);
 
-    drawGlassBadge(ctx, `${release.catalogNo}  ·  ${options.stamp}`, w - 88, 90, 20, 24, 48, 1.8);
+    drawGlassBadge(
+      ctx,
+      [release.catalogNo.trim(), options.stamp].filter(Boolean).join("  ·  "),
+      w - 88,
+      90,
+      20,
+      24,
+      48,
+      1.8
+    );
 
     // Bottom editorial poster stack
     ctx.textBaseline = "alphabetic";
@@ -807,7 +842,8 @@ function renderStoryCard(
     );
 
     ctx.fillStyle = "#FFFFFF";
-    const { fontSize, lines } = fitSerifTitle(ctx, release.title, 904, 2, 134, 82);
+    const displayTitle = release.title.trim() || "Untitled Drop";
+    const { fontSize, lines } = fitSerifTitle(ctx, displayTitle, 904, 2, 134, 82);
     const titleLH = Math.round(fontSize * 0.98);
     const titleY = metaStartY + 124;
     drawSerifTitleLines(ctx, lines, release.italicWord, 88, titleY, titleLH, fontSize);
@@ -882,7 +918,16 @@ function renderStoryCard(
     ctx.font = "600 22px system-ui, -apple-system, sans-serif";
     ctx.textBaseline = "middle";
     drawTrackedText(ctx, "THE MOON DEVS", 140, 114, 2.0);
-    drawGlassBadge(ctx, `${release.catalogNo}  ·  ${options.stamp}`, w - 88, 90, 20, 24, 48, 1.8);
+    drawGlassBadge(
+      ctx,
+      [release.catalogNo.trim(), options.stamp].filter(Boolean).join("  ·  "),
+      w - 88,
+      90,
+      20,
+      24,
+      48,
+      1.8
+    );
 
     const artSize = 864;
     const artX = (w - artSize) / 2;
@@ -917,7 +962,8 @@ function renderStoryCard(
     drawTrackedText(ctx, `${release.kind.toUpperCase()}  ·  ${release.releaseDate}`, 108, 1152, 2.0);
 
     ctx.fillStyle = "#FFFFFF";
-    const { fontSize, lines } = fitSerifTitle(ctx, release.title, 864, 2, 118, 76);
+    const displayTitle = release.title.trim() || "Untitled Drop";
+    const { fontSize, lines } = fitSerifTitle(ctx, displayTitle, 864, 2, 118, 76);
     const titleLH = Math.round(fontSize * 0.98);
     drawSerifTitleLines(ctx, lines, release.italicWord, 108, 1266, titleLH, fontSize);
 
@@ -969,6 +1015,8 @@ function renderStoryCard(
 
 export function buildPressSheetText(release: ReleaseItem): string {
   const isFilm = isFilmRelease(release);
+  const titleText = release.title.trim() || "Untitled Drop";
+  const catalogTag = release.catalogNo.trim() ? ` [${release.catalogNo.trim()}]` : "";
   const creditsBlock = release.credits.map((c) => `${c.role}: ${c.name}`).join("\n");
   const provenanceBlock = release.provenance
     .map((p) => `- ${p.layer}: ${p.models} (${p.humanEdit})`)
@@ -979,22 +1027,24 @@ export function buildPressSheetText(release: ReleaseItem): string {
     .join("\n");
 
   const sections: string[] = [
-    `${release.title} [${release.catalogNo}]`,
-    release.subtitle,
+    `${titleText}${catalogTag}`,
+    ...(release.subtitle.trim() ? [release.subtitle.trim()] : []),
     "",
     isFilm ? "FILM & TECHNICAL SPECS" : "RELEASE SPECS",
     `Format: ${release.kind}`,
     `Release Date: ${release.releaseDate}`,
-    `Runtime: ${release.runtimeLabel}`,
+    `Runtime: ${release.runtimeLabel.trim() || "TBD"}`,
     ...(isFilm
       ? [
-          `Picture / Aspect: ${release.aspectLabel}`,
-          `Score Telemetry: ${release.audio.bpm} BPM · ${release.audio.musicalKey}`,
+          `Picture / Aspect: ${release.aspectLabel.trim() || "TBD"}`,
+          `Score Telemetry: ${release.audio.bpm > 0 ? `${release.audio.bpm} BPM` : "TBD"}${release.audio.musicalKey.trim() ? ` · ${release.audio.musicalKey.trim()}` : ""}`,
         ]
-      : [`Tempo / Key: ${release.audio.bpm} BPM · ${release.audio.musicalKey}`]),
+      : [
+          `Tempo / Key: ${release.audio.bpm > 0 ? `${release.audio.bpm} BPM` : "TBD"}${release.audio.musicalKey.trim() ? ` · ${release.audio.musicalKey.trim()}` : ""}`,
+        ]),
     "",
     isFilm ? "SYNOPSIS / LOGLINE" : "NOTES",
-    release.logline,
+    release.logline.trim() || "TBD",
   ];
 
   if (isFilm && release.cues.length > 0) {
@@ -1008,10 +1058,10 @@ export function buildPressSheetText(release: ReleaseItem): string {
   sections.push(
     "",
     "CREDITS",
-    creditsBlock,
+    creditsBlock || "TBD",
     "",
     "AI PIPELINE & HUMAN CRAFT",
-    provenanceBlock,
+    provenanceBlock || "TBD",
     "",
     isFilm ? "SCREENING & STREAMING LINKS" : "LINKS",
     linksBlock || "Official Studio Premiere"

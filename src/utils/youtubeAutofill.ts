@@ -600,23 +600,27 @@ export function buildAutoFilledReleaseFromYouTube(
   meta: YouTubeAutoFillMetadata,
   rawYoutubeUrl: string
 ): ReleaseItem {
-  const nextTitle = meta.title?.trim() || draft.title;
+  const nextTitle = meta.title?.trim() || draft.title.trim() || "Untitled Drop";
   const kind = detectReleaseKind(meta);
 
   const durationSec =
     meta.durationSec && meta.durationSec > 0
       ? Math.max(5, Math.min(3600, Math.round(meta.durationSec)))
-      : draft.audio.durationSec;
+      : draft.audio.durationSec > 0
+        ? draft.audio.durationSec
+        : 120;
   const runtimeLabel = formatTimecode(durationSec);
 
   const desc = meta.description || "";
   const bpmMatch = desc.match(/\b(\d{2,3})\s*bpm\b/i) || nextTitle.match(/\b(\d{2,3})\s*bpm\b/i);
   const nextBpm = bpmMatch
     ? Math.max(40, Math.min(200, Number(bpmMatch[1])))
-    : draft.audio.bpm;
+    : draft.audio.bpm > 0
+      ? draft.audio.bpm
+      : 84;
 
   const keyMatch = desc.match(/\bkey\s*(?:of|:)?\s*([A-G][#b]?\s*(?:maj|min|m|major|minor)\d?)\b/i);
-  const nextKey = keyMatch ? keyMatch[1].replace(/\s+/g, "") : draft.audio.musicalKey;
+  const nextKey = keyMatch ? keyMatch[1].replace(/\s+/g, "") : draft.audio.musicalKey.trim() || "F#m9";
 
   const narrativeLines = extractCleanNarrativeLines(desc);
   const firstNarrative = narrativeLines[0] || "";
@@ -633,9 +637,10 @@ export function buildAutoFilledReleaseFromYouTube(
     : `${nextTitle}${meta.author ? ` by ${meta.author}` : ""}. Imported directly from YouTube for screening, timestamped team review, and press kit export.`;
 
   const cleanCode = meta.videoId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 4).toUpperCase() || "DROP";
-  const catalogNo = DEFAULT_TEMPLATE_CATALOGS.has(draft.catalogNo)
-    ? `YT-${cleanCode}`
-    : draft.catalogNo;
+  const catalogNo =
+    !draft.catalogNo.trim() || DEFAULT_TEMPLATE_CATALOGS.has(draft.catalogNo)
+      ? `YT-${cleanCode}`
+      : draft.catalogNo;
 
   const aspectLabel = detectAspectStamp(meta, kind, nextBpm, nextKey);
   const credits = extractCreditsFromDescription(desc, meta.author, kind);

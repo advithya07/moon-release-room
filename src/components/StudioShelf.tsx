@@ -1,3 +1,4 @@
+import { Disc3 } from "lucide-react";
 import type { ReleaseItem } from "../types/release";
 
 interface StudioShelfProps {
@@ -30,7 +31,13 @@ export function StudioShelf({ releases, activeReleaseId, onSelect }: StudioShelf
               className={`liquid-glass shelf-card ${current ? "is-current" : ""}`}
               onClick={() => onSelect(rel.id)}
             >
-              <img src={rel.coverUrl} alt="" className="shelf-thumb" />
+              {rel.coverUrl.trim() ? (
+                <img src={rel.coverUrl} alt="" className="shelf-thumb" />
+              ) : (
+                <span className="shelf-thumb shelf-thumb-empty" aria-hidden="true">
+                  <Disc3 size={20} style={{ opacity: 0.52 }} />
+                </span>
+              )}
               <div style={{ minWidth: 0 }}>
                 <div
                   className="tabular"
@@ -39,7 +46,7 @@ export function StudioShelf({ releases, activeReleaseId, onSelect }: StudioShelf
                     opacity: current ? 0.72 : 0.65,
                   }}
                 >
-                  {rel.catalogNo} · {rel.kind}
+                  {[rel.catalogNo.trim(), rel.kind].filter(Boolean).join(" · ")}
                 </div>
                 <div
                   style={{
@@ -50,7 +57,7 @@ export function StudioShelf({ releases, activeReleaseId, onSelect }: StudioShelf
                     textOverflow: "ellipsis",
                   }}
                 >
-                  {rel.title}
+                  {rel.title.trim() || "Untitled Drop"}
                 </div>
                 <div
                   className="tabular"
@@ -59,7 +66,12 @@ export function StudioShelf({ releases, activeReleaseId, onSelect }: StudioShelf
                     opacity: current ? 0.72 : 0.65,
                   }}
                 >
-                  {rel.runtimeLabel} · {rel.audio.bpm} BPM
+                  {[
+                    rel.runtimeLabel.trim(),
+                    rel.audio.bpm > 0 ? `${rel.audio.bpm} BPM` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "Blank Draft"}
                 </div>
               </div>
             </button>

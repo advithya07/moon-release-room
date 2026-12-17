@@ -136,13 +136,23 @@ export function HeroStage({
   }, [mode]);
 
   useEffect(() => {
+    const src = release.coverUrl.trim();
+    if (!src) {
+      cinemaImgRef.current = null;
+      setCinemaImgVersion((v) => v + 1);
+      return;
+    }
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
       cinemaImgRef.current = img;
       setCinemaImgVersion((v) => v + 1);
     };
-    img.src = release.coverUrl;
+    img.onerror = () => {
+      cinemaImgRef.current = null;
+      setCinemaImgVersion((v) => v + 1);
+    };
+    img.src = src;
   }, [release.coverUrl]);
 
   const activeCueIndex = useMemo(() => {
@@ -416,18 +426,36 @@ export function HeroStage({
         <div className="sleeve-frame">
           <div className={`vinyl-disc ${isPlaying ? "is-spinning" : ""}`} aria-hidden="true" />
           <div className="cover-card">
-            <img src={release.coverUrl} alt={`${release.title} cover artwork`} />
+            {release.coverUrl.trim() ? (
+              <img
+                src={release.coverUrl}
+                alt={`${release.title.trim() || "Untitled Drop"} cover artwork`}
+              />
+            ) : (
+              <div className="cover-empty-state">
+                <Film size={28} aria-hidden="true" style={{ opacity: 0.48 }} />
+                <span>No Cover Artwork</span>
+              </div>
+            )}
           </div>
         </div>
 
         <div className="release-meta-pills">
-          <span className="liquid-glass meta-pill">{release.catalogNo}</span>
+          {release.catalogNo.trim() && (
+            <span className="liquid-glass meta-pill">{release.catalogNo.trim()}</span>
+          )}
           <span className="liquid-glass meta-pill">{release.kind}</span>
-          <span className="liquid-glass meta-pill">{release.aspectLabel}</span>
-          <span className="liquid-glass meta-pill">{release.releaseDate}</span>
+          {release.aspectLabel.trim() && (
+            <span className="liquid-glass meta-pill">{release.aspectLabel.trim()}</span>
+          )}
+          {release.releaseDate.trim() && (
+            <span className="liquid-glass meta-pill">{release.releaseDate.trim()}</span>
+          )}
         </div>
 
-        <p className="release-logline">{release.logline}</p>
+        <p className="release-logline" style={!release.logline.trim() ? { opacity: 0.56 } : undefined}>
+          {release.logline.trim() || "Add a logline or release notes in Drop Builder."}
+        </p>
       </div>
 
       {/* Right: Liquid Glass Dual Stage + Stem Mixer */}
@@ -473,15 +501,22 @@ export function HeroStage({
                 </button>
               </div>
             )}
-            <div className="field-label-row">
-              <InfoTip
-                label="BPM & Musical Key"
-                text="Tempo (beats per minute) and harmonic key of this score. When no external audio track is attached, you can solo or mix the 3 built-in instrument stems below."
-              />
-              <span className="tabular" style={{ fontSize: "0.78rem", color: "var(--fg-soft)" }}>
-                {release.audio.bpm} BPM · {release.audio.musicalKey}
-              </span>
-            </div>
+            {(release.audio.bpm > 0 || release.audio.musicalKey.trim()) && (
+              <div className="field-label-row">
+                <InfoTip
+                  label="BPM & Musical Key"
+                  text="Tempo (beats per minute) and harmonic key of this score. When no external audio track is attached, you can solo or mix the 3 built-in instrument stems below."
+                />
+                <span className="tabular" style={{ fontSize: "0.78rem", color: "var(--fg-soft)" }}>
+                  {[
+                    release.audio.bpm > 0 ? `${release.audio.bpm} BPM` : "",
+                    release.audio.musicalKey.trim(),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -506,8 +541,13 @@ export function HeroStage({
                 <div className="cinema-overlay">
                   <div className="cinema-hud-top">
                     <span>
-                      SCREENING ROOM · {release.aspectLabel} · FRM{" "}
-                      {String(frameNumber).padStart(4, "0")}
+                      {[
+                        "SCREENING ROOM",
+                        release.aspectLabel.trim(),
+                        `FRM ${String(frameNumber).padStart(4, "0")}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                     <span>
                       {isPlaying ? "PLAYING" : "PAUSED · CLICK TO PLAY"} ·{" "}

@@ -114,7 +114,7 @@ export class StudioStemEngine {
   }
 
   private syncStepIndex(timeSec: number): void {
-    const stepSec = 60 / Math.max(40, this.profile.bpm) / 2;
+    const stepSec = 60 / Math.max(40, this.profile.bpm || 84) / 2;
     this.stepIndex = Math.max(0, Math.floor(timeSec / stepSec));
   }
 
@@ -222,7 +222,7 @@ export class StudioStemEngine {
         }
       }
     } else if (ctx) {
-      const beatMs = (60 / Math.max(40, this.profile.bpm)) * 1000;
+      const beatMs = (60 / Math.max(40, this.profile.bpm || 84)) * 1000;
       const stepMs = beatMs / 2;
       this.triggerStep();
       this.schedulerId = window.setInterval(() => {
@@ -374,7 +374,7 @@ export class StudioStemEngine {
 
     const now = ctx.currentTime;
     const step = this.stepIndex;
-    const beatSec = 60 / Math.max(40, this.profile.bpm);
+    const beatSec = 60 / Math.max(40, this.profile.bpm || 84);
     this.stepIndex += 1;
 
     // 1. Warm Rhodes chords every 8 eighth-notes (1 bar)
