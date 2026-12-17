@@ -1,9 +1,12 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Film, MessageSquareText, Pause, Play, Plus, Share2 } from "lucide-react";
 import type { StudioStemEngine } from "../audio/stemEngine";
+import { DEFAULT_RELEASES } from "../data/releases";
 import type { ReleaseItem, StudioMode } from "../types/release";
 import { formatTimecode, getReleasePlaybackSource } from "../utils/shareState";
 import { TopBar } from "./TopBar";
+
+const DEFAULT_RELEASE_MAP = new Map(DEFAULT_RELEASES.map((r) => [r.id, r]));
 
 interface HeroViewportProps {
   releases: ReleaseItem[];
@@ -57,17 +60,29 @@ export function HeroViewport({
   }
   const animateHeadline = hasSwitchedRef.current;
 
-  // Maintain calm 0.5x ambient playback rate
+  const playbackSource = getReleasePlaybackSource(activeRelease);
+  const videoUrl = activeRelease.videoUrl?.trim() || "";
+  const coverUrl = activeRelease.coverUrl.trim();
+  const defaultPreset = DEFAULT_RELEASE_MAP.get(activeRelease.id);
+  const hasCustomCover =
+    Boolean(coverUrl) &&
+    (!defaultPreset || coverUrl !== defaultPreset.coverUrl || Boolean(activeRelease.youtubeUrl));
+  const useAmbientDefaultVideo =
+    !videoUrl && !hasCustomCover && playbackSource !== "none";
+  const heroBgVideoSrc = videoUrl || (useAmbientDefaultVideo ? "/ambient-loop.mp4" : "");
+  const heroRate = videoUrl ? 1 : 0.5;
+
+  // Maintain calm 0.5x ambient playback rate on default loop, 1x on project film
   useEffect(() => {
     const vid = videoRef.current;
     if (!vid) return;
-    vid.playbackRate = 0.5;
+    vid.playbackRate = heroRate;
     const onPlay = () => {
-      vid.playbackRate = 0.5;
+      vid.playbackRate = heroRate;
     };
     vid.addEventListener("play", onPlay);
     return () => vid.removeEventListener("play", onPlay);
-  }, []);
+  }, [heroBgVideoSrc, heroRate]);
 
   const drawMiniWave = () => {
     const canvas = miniWaveRef.current;
@@ -197,17 +212,29 @@ export function HeroViewport({
 
   return (
     <section className="hero-viewport" aria-label="Release Premiere Hero">
-      <video
-        ref={videoRef}
-        src="/ambient-loop.mp4"
-        className="hero-bg-video"
-        muted
-        autoPlay
-        loop
-        playsInline
-        preload="auto"
-        aria-hidden="true"
-      />
+      {heroBgVideoSrc ? (
+        <video
+          key={heroBgVideoSrc}
+          ref={videoRef}
+          src={heroBgVideoSrc}
+          className={`hero-bg-video ${videoUrl ? "hero-bg-video--project" : ""}`}
+          muted
+          autoPlay
+          loop
+          playsInline
+          preload="auto"
+          aria-hidden="true"
+        />
+      ) : hasCustomCover ? (
+        <img
+          key={coverUrl}
+          src={coverUrl}
+          alt=""
+          className="hero-bg-cover"
+          aria-hidden="true"
+        />
+      ) : null}
+      <div className="hero-bg-vignette" aria-hidden="true" />
       <div className="hero-bottom-feather" aria-hidden="true" />
 
       <TopBar
@@ -257,39 +284,50 @@ export function HeroViewport({
         })()}
 
         {(() => {
-          const playbackSource = getReleasePlaybackSource(activeRelease);
           const capsuleTitle =
-            playbackSource === "youtube"
-              ? "YouTube Screening"
-              : playbackSource === "audio"
-                ? "Audio Track"
-                : playbackSource === "none"
-                  ? "No Media Attached"
-                  : activeRelease.kind;
+            playbackSource === "video"
+              ? activeRelease.kind || "Short Film"
+              : playbackSource === "youtube"
+                ? "YouTube Screening"
+                : playbackSource === "audio"
+                  ? "Audio Track"
+                  : playbackSource === "none"
+                    ? "No Media Attached"
+                    : activeRelease.kind;
           const capsuleSub =
             playbackSource === "none"
-              ? "Add YouTube or audio in Drop Builder"
-              : playbackSource === "youtube"
-                ? `${formatTimecode(currentTime)} / ${formatTimecode(activeRelease.audio.durationSec)}`
-                : `${formatTimecode(currentTime)} / ${formatTimecode(activeRelease.audio.durationSec)}${
-                    activeRelease.audio.musicalKey.trim()
-                      ? ` · ${activeRelease.audio.musicalKey.trim()}`
+              ? "Add short film, YouTube, or audio in Drop Builder"
+              : playbackSource === "video"
+                ? `${formatTimecode(currentTime)} / ${formatTimecode(activeRelease.audio.durationSec)}${
+                    activeRelease.aspectLabel.trim()
+                      ? ` · ${activeRelease.aspectLabel.trim()}`
                       : ""
-                  }`;
+                  }`
+                : playbackSource === "youtube"
+                  ? `${formatTimecode(currentTime)} / ${formatTimecode(activeRelease.audio.durationSec)}`
+                  : `${formatTimecode(currentTime)} / ${formatTimecode(activeRelease.audio.durationSec)}${
+                      activeRelease.audio.musicalKey.trim()
+                        ? ` · ${activeRelease.audio.musicalKey.trim()}`
+                        : ""
+                    }`;
           const ctaLabel =
             playbackSource === "none"
               ? "Add Media"
-              : playbackSource === "youtube"
+              : playbackSource === "video"
                 ? isPlaying
-                  ? "Pause Video"
-                  : "Play Video"
-                : playbackSource === "audio"
+                  ? "Pause Film"
+                  : "Play Film"
+                : playbackSource === "youtube"
                   ? isPlaying
-                    ? "Pause Audio"
-                    : "Play Audio"
-                  : isPlaying
-                    ? "Pause Stems"
-                    : "Play Stems";
+                    ? "Pause Video"
+                    : "Play Video"
+                  : playbackSource === "audio"
+                    ? isPlaying
+                      ? "Pause Audio"
+                      : "Play Audio"
+                    : isPlaying
+                      ? "Pause Stems"
+                      : "Play Stems";
 
           return (
             <div className="hero-capsule-wrap">

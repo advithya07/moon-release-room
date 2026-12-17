@@ -44,6 +44,9 @@ interface HeroStageProps {
   onTogglePinStatus: (id: string) => void;
   onTogglePlay: () => void;
   onSeek: (timeSec: number) => void;
+  onVideoTime: (timeSec: number) => void;
+  onVideoState: (playing: boolean, ended?: boolean) => void;
+  onVideoDuration: (durationSec: number) => void;
   onYouTubeTime: (timeSec: number) => void;
   onYouTubeState: (playing: boolean, ended?: boolean) => void;
   onYouTubeDuration: (durationSec: number) => void;
@@ -76,6 +79,9 @@ export function HeroStage({
   onTogglePinStatus,
   onTogglePlay,
   onSeek,
+  onVideoTime,
+  onVideoState,
+  onVideoDuration,
   onYouTubeTime,
   onYouTubeState,
   onYouTubeDuration,
@@ -84,13 +90,21 @@ export function HeroStage({
   onStemVolume,
 }: HeroStageProps) {
   const youtubeId = extractYouTubeId(release.youtubeUrl);
+  const videoUrl = release.videoUrl?.trim() || "";
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
   const [pinCategory, setPinCategory] = useState<ReviewCategory>("Visuals");
-  const [pinAuthor, setPinAuthor] = useState("Advithya");
+  const [pinAuthor, setPinAuthor] = useState(() => {
+    try {
+      return localStorage.getItem("tmd_reviewer_name_v1") || "Studio";
+    } catch {
+      return "Studio";
+    }
+  });
   const [pinNote, setPinNote] = useState("");
 
   const waveCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const cinemaCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stageVideoRef = useRef<HTMLVideoElement | null>(null);
   const youtubeIframeRef = useRef<HTMLIFrameElement | null>(null);
   const cinemaImgRef = useRef<HTMLImageElement | null>(null);
   const [cinemaImgVersion, setCinemaImgVersion] = useState(0);
@@ -106,7 +120,8 @@ export function HeroStage({
   const pendingSeekRef = useRef<number | null>(null);
   const ytListenTimerRef = useRef<number | null>(null);
 
-  const youtubeActive = stageView === "video" && Boolean(youtubeId) && !forceStoryboard;
+  const localVideoActive = stageView === "video" && Boolean(videoUrl) && !forceStoryboard;
+  const youtubeActive = stageView === "video" && !videoUrl && Boolean(youtubeId) && !forceStoryboard;
 
   const sendYouTubeCommand = useCallback((func: string, args: unknown[] = []) => {
     const win = youtubeIframeRef.current?.contentWindow;
@@ -253,12 +268,39 @@ export function HeroStage({
   useEffect(() => {
     if (seekSignal.seq === lastSeekSeqRef.current) return;
     lastSeekSeqRef.current = seekSignal.seq;
+    if (localVideoActive && stageVideoRef.current) {
+      stageVideoRef.current.currentTime = Math.max(0, seekSignal.sec);
+      return;
+    }
     if (!youtubeActive) return;
     if (!ytReadyRef.current) {
       pendingSeekRef.current = seekSignal.sec;
     }
     sendYouTubeCommand("seekTo", [Math.max(0, seekSignal.sec), true]);
-  }, [seekSignal, youtubeActive, sendYouTubeCommand]);
+  }, [seekSignal, localVideoActive, youtubeActive, sendYouTubeCommand]);
+
+  // Keep local short film <video> synced with play/pause and external audio mute state
+  useEffect(() => {
+    const vid = stageVideoRef.current;
+    if (!localVideoActive || !vid) return;
+    vid.muted = Boolean(release.audio.audioUrl?.trim());
+    if (Math.abs(vid.currentTime - currentTimeRef.current) > 0.6) {
+      try {
+        vid.currentTime = Math.max(0, currentTimeRef.current);
+      } catch {
+        // Ignore seek before metadata loads
+      }
+    }
+    if (isPlaying) {
+      if (vid.paused) {
+        void vid.play().catch(() => {
+          onVideoState(false);
+        });
+      }
+    } else if (!vid.paused) {
+      vid.pause();
+    }
+  }, [localVideoActive, isPlaying, release.audio.audioUrl, onVideoState]);
 
   const handleStageSeek = useCallback(
     (sec: number) => {
@@ -443,7 +485,7 @@ export function HeroStage({
   };
 
   useEffect(() => {
-    if (stageView !== "video" || (youtubeId && !forceStoryboard)) return;
+    if (stageView !== "video" || localVideoActive || youtubeActive) return;
     if (!isPlaying) {
       drawCinemaFrame();
       return;
@@ -458,7 +500,8 @@ export function HeroStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     stageView,
-    youtubeId,
+    localVideoActive,
+    youtubeActive,
     forceStoryboard,
     isPlaying,
     activeCueIndex,
@@ -470,7 +513,7 @@ export function HeroStage({
   ]);
 
   useEffect(() => {
-    if (!isPlaying && stageView === "video" && (!youtubeId || forceStoryboard)) {
+    if (!isPlaying && stageView === "video" && !localVideoActive && !youtubeActive) {
       drawCinemaFrame();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -478,7 +521,8 @@ export function HeroStage({
     currentTime,
     isPlaying,
     stageView,
-    youtubeId,
+    localVideoActive,
+    youtubeActive,
     forceStoryboard,
     cinemaImgVersion,
     cinemaMountVersion,
@@ -612,18 +656,19 @@ export function HeroStage({
       <div className="liquid-glass glass-panel">
         <div className="panel-head-row">
           <div className="liquid-glass segmented-strip" role="tablist" aria-label="Stage view">
-            {playbackSource !== "youtube" && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={stageView === "audio"}
-                className={`seg-btn ${stageView === "audio" ? "is-active" : ""}`}
-                onClick={() => onStageViewChange("audio")}
-              >
-                <Headphones size={14} aria-hidden="true" />
-                <span>{playbackSource === "audio" ? "Audio Track" : "Listen + Stems"}</span>
-              </button>
-            )}
+            {playbackSource !== "youtube" &&
+              (playbackSource !== "video" || Boolean(release.audio.audioUrl?.trim())) && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={stageView === "audio"}
+                  className={`seg-btn ${stageView === "audio" ? "is-active" : ""}`}
+                  onClick={() => onStageViewChange("audio")}
+                >
+                  <Headphones size={14} aria-hidden="true" />
+                  <span>{playbackSource === "audio" || playbackSource === "video" ? "Audio Track" : "Listen + Stems"}</span>
+                </button>
+              )}
             <button
               type="button"
               role="tab"
@@ -637,11 +682,11 @@ export function HeroStage({
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            {stageView === "video" && youtubeId && (
+            {stageView === "video" && (Boolean(videoUrl) || Boolean(youtubeId)) && (
               <div className="field-label-row">
                 <InfoTip
                   label="Storyboard Mode"
-                  text="Switch between the embedded YouTube player and the studio's animated storyboard canvas with live scene captions."
+                  text="Switch between the live video screening and the studio's animated storyboard canvas with live scene captions."
                 />
                 <button
                   type="button"
@@ -649,7 +694,11 @@ export function HeroStage({
                   style={{ padding: "5px 12px", fontSize: "0.75rem" }}
                   onClick={onToggleStoryboard}
                 >
-                  {forceStoryboard ? "YouTube Embed" : "Storyboard Mode"}
+                  {forceStoryboard
+                    ? videoUrl
+                      ? "Film Screening"
+                      : "YouTube Embed"
+                    : "Storyboard Mode"}
                 </button>
               </div>
             )}
@@ -674,7 +723,31 @@ export function HeroStage({
 
         <SmoothCollapse open={stageView === "video"} exitMs={220} className="collapse-gap-18">
           <div className="cinema-frame">
-            {youtubeId && !forceStoryboard ? (
+            {localVideoActive ? (
+              <video
+                key={videoUrl}
+                ref={stageVideoRef}
+                src={videoUrl}
+                playsInline
+                preload="metadata"
+                style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000000", cursor: "pointer" }}
+                onClick={onTogglePlay}
+                onLoadedMetadata={(e) => {
+                  const dur = e.currentTarget.duration;
+                  if (Number.isFinite(dur) && dur > 0) {
+                    onVideoDuration(Math.round(dur));
+                  }
+                }}
+                onTimeUpdate={(e) => {
+                  if (!draggingScrubberRef.current) {
+                    onVideoTime(e.currentTarget.currentTime);
+                  }
+                }}
+                onPlay={() => onVideoState(true)}
+                onPause={() => onVideoState(false)}
+                onEnded={() => onVideoState(false, true)}
+              />
+            ) : youtubeActive ? (
               <iframe
                 key={youtubeId}
                 ref={youtubeIframeRef}
@@ -826,13 +899,15 @@ export function HeroStage({
               </button>
             ) : (
               <span>
-                {playbackSource === "audio"
-                  ? "External Audio Track"
-                  : playbackSource === "youtube"
-                    ? "YouTube Screening"
-                    : playbackSource === "stems"
-                      ? "Studio Stem Synth"
-                      : "No Media Attached"}
+                {playbackSource === "video"
+                  ? "Short Film Screening"
+                  : playbackSource === "audio"
+                    ? "External Audio Track"
+                    : playbackSource === "youtube"
+                      ? "YouTube Screening"
+                      : playbackSource === "stems"
+                        ? "Studio Stem Synth"
+                        : "No Media Attached"}
               </span>
             )}
             <span>{formatTimecode(release.audio.durationSec)}</span>
@@ -863,7 +938,14 @@ export function HeroStage({
                     className="input-pill"
                     style={{ width: 100, padding: "4px 10px", fontSize: "0.78rem" }}
                     value={pinAuthor}
-                    onChange={(e) => setPinAuthor(e.target.value)}
+                    onChange={(e) => {
+                      setPinAuthor(e.target.value);
+                      try {
+                        localStorage.setItem("tmd_reviewer_name_v1", e.target.value);
+                      } catch {
+                        // Ignore storage quota errors
+                      }
+                    }}
                     placeholder="Name"
                     aria-label="Inline pin author"
                   />

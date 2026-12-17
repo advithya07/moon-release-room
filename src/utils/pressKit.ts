@@ -133,7 +133,9 @@ function loadCoverImage(src: string): Promise<HTMLImageElement | null> {
   }
   return new Promise((resolve) => {
     const img = new Image();
-    img.crossOrigin = "anonymous";
+    if (/^https?:\/\//i.test(trimmed)) {
+      img.crossOrigin = "anonymous";
+    }
     img.onload = () => {
       cachedImages.set(trimmed, img);
       resolve(img);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   Download,
+  Film,
   Link2,
   Plus,
   RotateCcw,
@@ -10,7 +11,13 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { DEFAULT_RELEASES } from "../data/releases";
 import { usePresence } from "../hooks/usePresence";
+import {
+  deleteLocalMediaBlob,
+  probeVideoSource,
+  saveLocalMediaBlob,
+} from "../lib/localMediaDb";
 import { isSupabaseConfigured } from "../lib/supabase";
 import { uploadAssetToStorage } from "../services/releaseRoomApi";
 import {
@@ -23,9 +30,11 @@ import {
 } from "../types/release";
 import {
   copyToClipboard,
+  deriveTitleFromFilename,
   downloadTextFile,
   encodeSharePayload,
   formatTimecode,
+  pickItalicWordFromTitle,
   sanitizeReleaseForShare,
 } from "../utils/shareState";
 import {
@@ -117,6 +126,115 @@ const BLANK_STEMS = [
   { id: "texture" as const, label: "Texture", detail: "Room & rhythm groove" },
 ];
 
+function sameByFields<T>(a: T[], b: T[], keyFn: (item: T) => string): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((item, idx) => keyFn(item) === keyFn(b[idx]));
+}
+
+function stripDefaultTemplateFields(draft: ReleaseItem): ReleaseItem {
+  const matchingDefault = DEFAULT_RELEASES.find((r) => r.id === draft.id);
+  const newId = matchingDefault ? `studio-drop-${Date.now().toString().slice(-4)}` : draft.id;
+  const defaultCover = matchingDefault?.coverUrl;
+  const defaultSub = matchingDefault?.subtitle;
+  const defaultLogline = matchingDefault?.logline;
+  const defaultCatalog = matchingDefault?.catalogNo;
+
+  const isTemplateTitle =
+    !draft.title.trim() ||
+    draft.title.trim() === "Unnamed" ||
+    (matchingDefault && draft.title === matchingDefault.title);
+
+  const nextTitle = isTemplateTitle ? "Unnamed" : draft.title;
+  const rawItalic = draft.italicWord?.trim() || "";
+  const italicFitsTitle = Boolean(rawItalic && nextTitle.includes(rawItalic));
+  const nextItalic = isTemplateTitle
+    ? ""
+    : italicFitsTitle
+      ? rawItalic
+      : pickItalicWordFromTitle(nextTitle);
+
+  const cuesMatchDefault =
+    matchingDefault &&
+    sameByFields(draft.cues, matchingDefault.cues, (c) => `${c.timeSec}|${c.label}|${c.text}`);
+  const creditsMatchDefault =
+    matchingDefault &&
+    sameByFields(draft.credits, matchingDefault.credits, (c) => `${c.role}|${c.name}`);
+  const provMatchDefault =
+    matchingDefault &&
+    sameByFields(
+      draft.provenance,
+      matchingDefault.provenance,
+      (p) => `${p.layer}|${p.models}|${p.direction}|${p.humanEdit}`
+    );
+
+  const linksMatchDefault =
+    matchingDefault &&
+    (draft.links.youtube || "") === (matchingDefault.links.youtube || "") &&
+    !draft.links.spotify &&
+    !draft.links.appleMusic &&
+    !draft.links.soundCloud &&
+    !draft.links.discord;
+
+  return {
+    ...draft,
+    id: newId,
+    slug: matchingDefault ? newId : draft.slug,
+    catalogNo:
+      !draft.catalogNo.trim() || draft.catalogNo === defaultCatalog ? "" : draft.catalogNo,
+    title: nextTitle,
+    italicWord: nextItalic,
+    subtitle: draft.subtitle === defaultSub ? "" : draft.subtitle,
+    logline: draft.logline === defaultLogline ? "" : draft.logline,
+    coverUrl:
+      draft.coverUrl === defaultCover || draft.coverUrl.startsWith("/covers/")
+        ? ""
+        : draft.coverUrl,
+    audio: {
+      ...draft.audio,
+      bpm:
+        matchingDefault && draft.audio.bpm === matchingDefault.audio.bpm ? 0 : draft.audio.bpm,
+      musicalKey:
+        matchingDefault && draft.audio.musicalKey === matchingDefault.audio.musicalKey
+          ? ""
+          : draft.audio.musicalKey,
+      chords: [],
+      melody: [],
+    },
+    cues: cuesMatchDefault ? [] : draft.cues,
+    credits: creditsMatchDefault ? [] : draft.credits,
+    provenance: provMatchDefault ? [] : draft.provenance,
+    links: linksMatchDefault ? {} : draft.links,
+  };
+}
+
+function buildStarterFilmCues(title: string, durationSec: number): TimelineCue[] {
+  const safeDur = Math.max(10, durationSec);
+  const t1 = Math.max(2, Math.round(safeDur * 0.35));
+  const t2 = Math.max(t1 + 2, Math.round(safeDur * 0.72));
+  const labelTitle = title.trim() || "this cut";
+  return [
+    {
+      timeSec: 0,
+      label: "00:00 · Opening Frame",
+      text: `Opening sequence of ${labelTitle}.`,
+    },
+    {
+      timeSec: t1,
+      label: `${formatTimecode(t1)} · Scene 02`,
+      text: "Midpoint turn and visual progression.",
+    },
+    ...(safeDur >= 15
+      ? [
+          {
+            timeSec: t2,
+            label: `${formatTimecode(t2)} · Closing`,
+            text: "Final sequence and end credits.",
+          },
+        ]
+      : []),
+  ];
+}
+
 export function DropBuilderDrawer({
   open,
   activeRelease,
@@ -134,6 +252,7 @@ export function DropBuilderDrawer({
   const snapshotRef = useRef<ReleaseItem>(structuredClone(activeRelease));
   const [draft, setDraft] = useState<ReleaseItem>(() => structuredClone(activeRelease));
   const [fetchingYt, setFetchingYt] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingAudio, setUploadingAudio] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
@@ -179,19 +298,156 @@ export function DropBuilderDrawer({
       onNotify("Use a single YouTube video URL (watch?v=... or youtu.be/...), not a channel link.");
       return;
     }
-    const updated = buildAutoFilledReleaseFromYouTube(draft, info, raw);
+    const baseDraft = isDefaultRelease ? stripDefaultTemplateFields(draft) : draft;
+    const updated = buildAutoFilledReleaseFromYouTube(baseDraft, info, raw);
     pushLive(updated);
+    onSaveRelease(updated);
     if (info.source === "youtube-watch") {
       onNotify(
         `Auto-filled "${updated.title}" · ${updated.cues.length} scenes, ${updated.credits.length} credits (${updated.runtimeLabel}).`
       );
     } else if (info.metadataLoaded) {
-      onNotify(
-        `Loaded "${updated.title}", cover, and starter scenes from YouTube.`
-      );
+      onNotify(`Loaded "${updated.title}", cover, and starter scenes from YouTube.`);
     } else {
       onNotify("Loaded YouTube embed and thumbnail; full lookup was blocked offline.");
     }
+  };
+
+  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingVideo(true);
+    try {
+      const base = stripDefaultTemplateFields(draft);
+      const localKey = `video-${base.id}-${Date.now()}`;
+      if (base.localVideoKey) {
+        void deleteLocalMediaBlob(base.localVideoKey);
+      }
+
+      const objectUrl = await saveLocalMediaBlob(localKey, file);
+      const probed = await probeVideoSource(objectUrl, true);
+
+      const ext = file.name.split(".").pop()?.toLowerCase() || "mp4";
+      const uploadedUrl =
+        file.size <= 45 * 1024 * 1024
+          ? await uploadAssetToStorage("videos", base.id, file, ext, file.type || "video/mp4")
+          : null;
+
+      const finalVideoUrl = uploadedUrl || objectUrl;
+      const derivedTitle = deriveTitleFromFilename(file.name);
+      const nextTitle =
+        !base.title.trim() || base.title.trim() === "Unnamed" ? derivedTitle : base.title;
+      const nextItalic =
+        !base.italicWord?.trim() && nextTitle !== "Unnamed"
+          ? pickItalicWordFromTitle(nextTitle)
+          : base.italicWord;
+
+      const nextDuration = probed.durationSec ?? (base.audio.durationSec > 0 ? base.audio.durationSec : 120);
+      const nextRuntime = probed.durationSec
+        ? formatTimecode(probed.durationSec)
+        : base.runtimeLabel || formatTimecode(nextDuration);
+      const nextAspect = probed.aspectLabel || base.aspectLabel || "24 FPS · 16:9";
+      let nextCover = base.coverUrl.trim();
+      if (!nextCover && probed.posterDataUrl) {
+        try {
+          const blobRes = await fetch(probed.posterDataUrl);
+          const posterBlob = await blobRes.blob();
+          const uploadedCover = await uploadAssetToStorage(
+            "covers",
+            base.id,
+            posterBlob,
+            "jpg",
+            "image/jpeg"
+          );
+          nextCover = uploadedCover || probed.posterDataUrl;
+        } catch {
+          nextCover = probed.posterDataUrl;
+        }
+      }
+      const nextCues =
+        base.cues.length > 0 ? base.cues : buildStarterFilmCues(nextTitle, nextDuration);
+      const nextCatalog =
+        base.catalogNo.trim() || `FILM-${base.id.slice(-4).toUpperCase()}`;
+
+      const updated: ReleaseItem = {
+        ...base,
+        slug:
+          nextTitle
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/(^-|-$)/g, "") || base.slug,
+        catalogNo: nextCatalog,
+        title: nextTitle,
+        italicWord: nextItalic,
+        kind: base.kind === "Music Single" ? "Short Film + OST" : base.kind,
+        runtimeLabel: nextRuntime,
+        aspectLabel: nextAspect,
+        coverUrl: nextCover,
+        videoUrl: finalVideoUrl,
+        localVideoKey: uploadedUrl ? undefined : localKey,
+        audio: {
+          ...base.audio,
+          durationSec: nextDuration,
+          chords: [],
+          melody: [],
+        },
+        cues: nextCues,
+      };
+
+      pushLive(updated);
+      onSaveRelease(updated);
+      onNotify(
+        uploadedUrl
+          ? `Uploaded "${file.name}" to cloud storage (${nextRuntime}).`
+          : `Loaded "${file.name}" (${nextRuntime} · ${nextAspect.replace("24 FPS · ", "")}) in browser storage.`
+      );
+    } catch {
+      onNotify("Could not read that video file. Try an MP4, WebM, or MOV file.");
+    } finally {
+      setUploadingVideo(false);
+    }
+  };
+
+  const handleVideoUrlBlur = async () => {
+    const url = draft.videoUrl?.trim();
+    if (!url || url.startsWith("blob:")) return;
+    const probed = await probeVideoSource(url, !draft.coverUrl.trim());
+    if (!probed.durationSec && !probed.posterDataUrl) return;
+
+    const nextDuration = probed.durationSec ?? draft.audio.durationSec;
+    const nextRuntime = probed.durationSec ? formatTimecode(probed.durationSec) : draft.runtimeLabel;
+    const updated: ReleaseItem = {
+      ...draft,
+      runtimeLabel: nextRuntime,
+      aspectLabel: draft.aspectLabel.trim() || probed.aspectLabel,
+      coverUrl: draft.coverUrl.trim() || probed.posterDataUrl || "",
+      audio: {
+        ...draft.audio,
+        durationSec: nextDuration,
+        chords: [],
+        melody: [],
+      },
+      cues:
+        draft.cues.length > 0 || !nextDuration
+          ? draft.cues
+          : buildStarterFilmCues(draft.title, nextDuration),
+    };
+    pushLive(updated);
+    onNotify(`Loaded video stream (${nextRuntime || probed.aspectLabel}).`);
+  };
+
+  const handleClearVideo = () => {
+    if (draft.localVideoKey) {
+      void deleteLocalMediaBlob(draft.localVideoKey);
+    }
+    const next: ReleaseItem = {
+      ...draft,
+      videoUrl: undefined,
+      localVideoKey: undefined,
+    };
+    pushLive(next);
+    onNotify("Removed short film video from this drop.");
   };
 
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -228,44 +484,80 @@ export function DropBuilderDrawer({
     if (!file) return;
     setUploadingAudio(true);
     try {
-      const objectUrl = URL.createObjectURL(file);
+      const base = isDefaultRelease ? stripDefaultTemplateFields(draft) : draft;
+      const localKey = `audio-${base.id}-${Date.now()}`;
+      if (base.audio.localAudioKey) {
+        void deleteLocalMediaBlob(base.audio.localAudioKey);
+      }
+
+      const objectUrl = await saveLocalMediaBlob(localKey, file);
       const detectedSec = await probeAudioDuration(objectUrl);
 
       const ext = file.name.split(".").pop()?.toLowerCase() || "mp3";
       const uploadedUrl = await uploadAssetToStorage(
         "audio",
-        draft.id,
+        base.id,
         file,
         ext,
         file.type || "audio/mpeg"
       );
 
       if (uploadedUrl) {
-        URL.revokeObjectURL(objectUrl);
+        void deleteLocalMediaBlob(localKey);
       }
 
       const finalAudioUrl = uploadedUrl || objectUrl;
-      const nextDuration = detectedSec ?? draft.audio.durationSec;
-      const nextRuntime = detectedSec ? formatTimecode(detectedSec) : draft.runtimeLabel;
-      pushLive({
-        ...draft,
+      const nextDuration = detectedSec ?? base.audio.durationSec;
+      const nextRuntime = detectedSec ? formatTimecode(detectedSec) : base.runtimeLabel;
+      const derivedTitle = deriveTitleFromFilename(file.name);
+      const nextTitle =
+        !base.title.trim() || base.title.trim() === "Unnamed" ? derivedTitle : base.title;
+      const nextItalic =
+        !base.italicWord?.trim() && nextTitle !== "Unnamed"
+          ? pickItalicWordFromTitle(nextTitle)
+          : base.italicWord;
+
+      const updated: ReleaseItem = {
+        ...base,
+        title: nextTitle,
+        italicWord: nextItalic,
         runtimeLabel: nextRuntime,
         audio: {
-          ...draft.audio,
+          ...base.audio,
           audioUrl: finalAudioUrl,
+          localAudioKey: uploadedUrl ? undefined : localKey,
           durationSec: nextDuration,
+          chords: [],
+          melody: [],
         },
-      });
+      };
+      pushLive(updated);
+      onSaveRelease(updated);
       onNotify(
         uploadedUrl
           ? `Uploaded ${file.name} to Supabase Storage (${nextRuntime || "ready"}).`
-          : `Loaded ${file.name} locally for this session (cloud storage unavailable).`
+          : `Saved ${file.name} locally in browser storage (${nextRuntime || "ready"}).`
       );
     } catch {
       onNotify("Could not upload that audio file. Try an MP3, WAV, or OGG under 50 MB.");
     } finally {
       setUploadingAudio(false);
     }
+  };
+
+  const handleClearAudio = () => {
+    if (draft.audio.localAudioKey) {
+      void deleteLocalMediaBlob(draft.audio.localAudioKey);
+    }
+    pushLive({
+      ...draft,
+      audio: {
+        ...draft.audio,
+        audioUrl: undefined,
+        localAudioKey: undefined,
+      },
+    });
+    onNotify("Removed external audio track.");
   };
 
   const handleAudioUrlBlur = async () => {
@@ -300,6 +592,8 @@ export function DropBuilderDrawer({
       aspectLabel: "",
       coverUrl: "",
       youtubeUrl: "",
+      videoUrl: undefined,
+      localVideoKey: undefined,
       logline: "",
       accentId: "terracotta",
       audio: {
@@ -309,6 +603,7 @@ export function DropBuilderDrawer({
         chords: [],
         melody: [],
         audioUrl: undefined,
+        localAudioKey: undefined,
       },
       stems: BLANK_STEMS.map((s) => ({ ...s })),
       cues: [],
@@ -488,6 +783,104 @@ export function DropBuilderDrawer({
         </div>
 
         <div className="drawer-body">
+          {isDefaultRelease && (
+            <div
+              className="liquid-glass"
+              style={{
+                borderRadius: 14,
+                padding: "10px 14px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                flexWrap: "wrap",
+              }}
+            >
+              <span style={{ fontSize: "0.8rem", color: "var(--fg-soft)" }}>
+                Built-in demo preset. Upload a short film or click New Blank to launch your own drop.
+              </span>
+              <button
+                type="button"
+                className="btn-white-pill"
+                style={{ padding: "6px 14px", fontSize: "0.78rem" }}
+                onClick={handleCreateNewBlank}
+              >
+                <Plus size={13} />
+                <span>Start Blank Drop</span>
+              </button>
+            </div>
+          )}
+
+          {/* Short Film / Video File Upload or URL */}
+          <div className="field-group">
+            <div className="field-label-row">
+              <InfoTip
+                label="Short Film Video Upload"
+                text="Upload an MP4, WebM, or MOV short film (or paste a direct video URL). It plays inside Cinema Screen, updates the hero backdrop, and auto-extracts runtime, aspect ratio, and cover art."
+              />
+              <label className="field-label" htmlFor="builder-video-url">
+                Short Film Video (Upload MP4/MOV/WebM or Video URL)
+              </label>
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              {draft.videoUrl?.startsWith("blob:") ? (
+                <div
+                  className="input-pill"
+                  style={{
+                    flex: 1,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    color: "#ffffff",
+                  }}
+                >
+                  <Film size={14} aria-hidden="true" />
+                  <span style={{ fontSize: "0.84rem" }}>
+                    Uploaded short film ready ({draft.runtimeLabel || "local browser storage"})
+                  </span>
+                </div>
+              ) : (
+                <input
+                  id="builder-video-url"
+                  type="url"
+                  className="input-pill"
+                  style={{ flex: 1 }}
+                  placeholder="https://.../short-film.mp4 or upload video"
+                  value={draft.videoUrl || ""}
+                  onChange={(e) =>
+                    updateField("videoUrl", e.target.value.trim() || undefined)
+                  }
+                  onBlur={() => void handleVideoUrlBlur()}
+                />
+              )}
+              {draft.videoUrl && (
+                <button
+                  type="button"
+                  className="liquid-glass-circle icon-circle-sm"
+                  onClick={handleClearVideo}
+                  aria-label="Remove short film video"
+                  title="Remove video"
+                >
+                  <X size={13} />
+                </button>
+              )}
+              <label
+                className="liquid-glass btn-glass-pill"
+                style={{ cursor: uploadingVideo ? "wait" : "pointer" }}
+              >
+                <Upload size={13} />
+                <span>{uploadingVideo ? "Loading..." : "Upload Film"}</span>
+                <input
+                  type="file"
+                  accept="video/mp4,video/webm,video/quicktime,video/*"
+                  className="sr-only"
+                  disabled={uploadingVideo}
+                  onChange={(e) => void handleVideoUpload(e)}
+                />
+              </label>
+            </div>
+          </div>
+
           {/* YouTube Auto-fill */}
           <div className="field-group">
             <div className="field-label-row">
@@ -687,16 +1080,55 @@ export function DropBuilderDrawer({
             <label className="field-label" htmlFor="builder-cover">
               Cover Artwork URL or Upload Image
             </label>
-            <div style={{ display: "flex", gap: 8 }}>
-              <input
-                id="builder-cover"
-                type="text"
-                className="input-pill"
-                style={{ flex: 1 }}
-                placeholder="https://... or upload image"
-                value={draft.coverUrl}
-                onChange={(e) => updateField("coverUrl", e.target.value)}
-              />
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              {draft.coverUrl.startsWith("data:") ? (
+                <div
+                  className="input-pill"
+                  style={{
+                    flex: 1,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    overflow: "hidden",
+                  }}
+                >
+                  <img
+                    src={draft.coverUrl}
+                    alt=""
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: 6,
+                      objectFit: "cover",
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span style={{ fontSize: "0.84rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    Custom cover artwork loaded
+                  </span>
+                </div>
+              ) : (
+                <input
+                  id="builder-cover"
+                  type="text"
+                  className="input-pill"
+                  style={{ flex: 1 }}
+                  placeholder="https://... or upload image"
+                  value={draft.coverUrl}
+                  onChange={(e) => updateField("coverUrl", e.target.value)}
+                />
+              )}
+              {draft.coverUrl && (
+                <button
+                  type="button"
+                  className="liquid-glass-circle icon-circle-sm"
+                  onClick={() => updateField("coverUrl", "")}
+                  aria-label="Remove cover artwork"
+                  title="Remove cover"
+                >
+                  <X size={13} />
+                </button>
+              )}
               <label
                 className="liquid-glass btn-glass-pill"
                 style={{ cursor: uploadingCover ? "wait" : "pointer" }}
@@ -718,28 +1150,46 @@ export function DropBuilderDrawer({
             <div className="field-label-row">
               <InfoTip
                 label="Audio Source & Stem Synth"
-                text="Optional MP3 or WAV audio file. Leave blank on YouTube drops to play the video soundtrack, or use the built-in 3-stem synth on studio demos."
+                text="Optional MP3 or WAV audio file. Leave blank on film or YouTube drops to play the video soundtrack, or use the built-in 3-stem synth on studio demos."
               />
               <label className="field-label" htmlFor="builder-audio-url">
                 External Audio URL or Upload File (optional)
               </label>
             </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <input
-                id="builder-audio-url"
-                type="url"
-                className="input-pill"
-                style={{ flex: 1 }}
-                placeholder="https://.../track.mp3"
-                value={draft.audio.audioUrl || ""}
-                onChange={(e) =>
-                  updateField("audio", {
-                    ...draft.audio,
-                    audioUrl: e.target.value.trim() || undefined,
-                  })
-                }
-                onBlur={() => void handleAudioUrlBlur()}
-              />
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              {draft.audio.audioUrl?.startsWith("blob:") || draft.audio.audioUrl?.startsWith("data:") ? (
+                <div className="input-pill" style={{ flex: 1, fontSize: "0.84rem" }}>
+                  Uploaded audio track ready ({draft.runtimeLabel || "local browser storage"})
+                </div>
+              ) : (
+                <input
+                  id="builder-audio-url"
+                  type="url"
+                  className="input-pill"
+                  style={{ flex: 1 }}
+                  placeholder="https://.../track.mp3"
+                  value={draft.audio.audioUrl || ""}
+                  onChange={(e) =>
+                    updateField("audio", {
+                      ...draft.audio,
+                      audioUrl: e.target.value.trim() || undefined,
+                      localAudioKey: undefined,
+                    })
+                  }
+                  onBlur={() => void handleAudioUrlBlur()}
+                />
+              )}
+              {draft.audio.audioUrl && (
+                <button
+                  type="button"
+                  className="liquid-glass-circle icon-circle-sm"
+                  onClick={handleClearAudio}
+                  aria-label="Remove external audio"
+                  title="Remove audio"
+                >
+                  <X size={13} />
+                </button>
+              )}
               <label
                 className="liquid-glass btn-glass-pill"
                 style={{ cursor: uploadingAudio ? "wait" : "pointer" }}

@@ -34,7 +34,13 @@ export function ReviewPanel({
 }: ReviewPanelProps) {
   const [filter, setFilter] = useState<"All" | "Open" | "Resolved">("All");
   const [category, setCategory] = useState<ReviewCategory>("Visuals");
-  const [author, setAuthor] = useState("Advithya");
+  const [author, setAuthor] = useState(() => {
+    try {
+      return localStorage.getItem("tmd_reviewer_name_v1") || "Studio";
+    } catch {
+      return "Studio";
+    }
+  });
   const [note, setNote] = useState("");
   const [copiedMd, setCopiedMd] = useState(false);
 
@@ -150,7 +156,14 @@ export function ReviewPanel({
           className="input-pill"
           placeholder="Name"
           value={author}
-          onChange={(e) => setAuthor(e.target.value)}
+          onChange={(e) => {
+            setAuthor(e.target.value);
+            try {
+              localStorage.setItem("tmd_reviewer_name_v1", e.target.value);
+            } catch {
+              // Ignore storage quota errors
+            }
+          }}
           aria-label="Reviewer name"
         />
 

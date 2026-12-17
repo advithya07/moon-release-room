@@ -252,6 +252,110 @@ export function extractYouTubeWatchMetadata(
   };
 }
 
+async function fetchViaInnerTube(videoId: string): Promise<YouTubeWatchMetadata | null> {
+  try {
+    const res = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "User-Agent": "com.google.android.youtube/19.09.37 (Linux; U; Android 11) gzip",
+      },
+      body: JSON.stringify({
+        context: {
+          client: {
+            clientName: "ANDROID",
+            clientVersion: "19.09.37",
+            androidSdkVersion: 30,
+            hl: "en",
+            gl: "US",
+          },
+        },
+        videoId,
+      }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as Record<string, unknown>;
+    const videoDetails = (data.videoDetails ?? {}) as Record<string, unknown>;
+    const microformat = (
+      (data.microformat as Record<string, unknown> | undefined)?.playerMicroformatRenderer ?? {}
+    ) as Record<string, unknown>;
+    const streamingData = (data.streamingData ?? {}) as Record<string, unknown>;
+
+    const title =
+      (typeof videoDetails.title === "string" && videoDetails.title.trim()) ||
+      readYtText(microformat.title) ||
+      undefined;
+    const author =
+      (typeof videoDetails.author === "string" && videoDetails.author.trim()) ||
+      (typeof microformat.ownerChannelName === "string" && microformat.ownerChannelName.trim()) ||
+      undefined;
+
+    if (!title && !author) return null;
+
+    const rawLength =
+      Number(videoDetails.lengthSeconds) || Number(microformat.lengthSeconds) || 0;
+    const durationSec = Number.isFinite(rawLength) && rawLength > 0 ? Math.round(rawLength) : undefined;
+    const description =
+      (typeof videoDetails.shortDescription === "string" && videoDetails.shortDescription.trim()) ||
+      readYtText(microformat.description) ||
+      undefined;
+    const publishDate =
+      typeof microformat.publishDate === "string" && microformat.publishDate.length >= 10
+        ? microformat.publishDate.slice(0, 10)
+        : undefined;
+    const category =
+      typeof microformat.category === "string" && microformat.category.trim()
+        ? microformat.category.trim()
+        : undefined;
+    const keywords = Array.isArray(videoDetails.keywords)
+      ? videoDetails.keywords.filter((k): k is string => typeof k === "string" && Boolean(k.trim()))
+      : undefined;
+
+    let width: number | undefined;
+    let height: number | undefined;
+    const allFormats = [
+      ...(Array.isArray(streamingData.adaptiveFormats) ? streamingData.adaptiveFormats : []),
+      ...(Array.isArray(streamingData.formats) ? streamingData.formats : []),
+    ] as Array<Record<string, unknown>>;
+    const videoFormat = allFormats.find(
+      (f) => typeof f.width === "number" && typeof f.height === "number" && f.width > 0 && f.height > 0
+    );
+    if (videoFormat) {
+      width = videoFormat.width as number;
+      height = videoFormat.height as number;
+    }
+
+    const thumbs = (
+      (videoDetails.thumbnail as Record<string, unknown> | undefined)?.thumbnails ?? []
+    ) as Array<{ url?: string; width?: number }>;
+    const bestThumb = [...thumbs]
+      .filter((t) => typeof t.url === "string" && t.url.startsWith("http"))
+      .sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]?.url;
+    const thumbnailUrl =
+      bestThumb?.replace("/vi_webp/", "/vi/").replace(/\.webp(\?|$)/, ".jpg$1") ||
+      `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+
+    return {
+      videoId,
+      title,
+      author,
+      durationSec,
+      description,
+      publishDate,
+      category,
+      keywords,
+      width,
+      height,
+      thumbnailUrl,
+      chapters: [],
+      metadataLoaded: true,
+      source: "youtube-watch",
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchYouTubeWatchMetadata(
   videoId: string
 ): Promise<YouTubeWatchMetadata | null> {
@@ -262,13 +366,52 @@ export async function fetchYouTubeWatchMetadata(
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
         "Accept-Language": "en-US,en;q=0.9",
-        Cookie: "CONSENT=YES+cb.20210328-17-p0.en+FX+100",
+        Cookie:
+          "SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=YES+cb.20210328-17-p0.en+FX+100",
       },
     });
-    if (!res.ok) return null;
-    const html = await res.text();
-    return extractYouTubeWatchMetadata(html, videoId);
+    if (res.ok) {
+      const html = await res.text();
+      const parsed = extractYouTubeWatchMetadata(html, videoId);
+      if (parsed) return parsed;
+    }
   } catch {
-    return null;
+    // Fall through to InnerTube / oEmbed
   }
+
+  const inner = await fetchViaInnerTube(videoId);
+  if (inner) return inner;
+
+  try {
+    const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    const oembedRes = await fetch(
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`
+    );
+    if (oembedRes.ok) {
+      const data = (await oembedRes.json()) as {
+        title?: string;
+        author_name?: string;
+        thumbnail_url?: string;
+        width?: number;
+        height?: number;
+      };
+      if (data.title || data.author_name) {
+        return {
+          videoId,
+          title: data.title,
+          author: data.author_name,
+          width: typeof data.width === "number" ? data.width : undefined,
+          height: typeof data.height === "number" ? data.height : undefined,
+          thumbnailUrl: data.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          chapters: [],
+          metadataLoaded: true,
+          source: "oembed",
+        };
+      }
+    }
+  } catch {
+    // Give up cleanly
+  }
+
+  return null;
 }

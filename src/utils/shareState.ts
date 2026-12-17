@@ -1,4 +1,4 @@
-import type { ReleaseItem, ReviewPin } from "../types/release";
+import { MAX_TITLE_LENGTH, type ReleaseItem, type ReviewPin } from "../types/release";
 
 export function formatTimecode(seconds: number, withTenths = false): string {
   const safe = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
@@ -10,13 +10,38 @@ export function formatTimecode(seconds: number, withTenths = false): string {
   return `${base}.${tenths}`;
 }
 
-export type ReleasePlaybackSource = "audio" | "youtube" | "stems" | "none";
+export type ReleasePlaybackSource = "video" | "youtube" | "audio" | "stems" | "none";
 
 export function getReleasePlaybackSource(release: ReleaseItem): ReleasePlaybackSource {
-  if (release.audio.audioUrl?.trim()) return "audio";
+  if (release.videoUrl?.trim()) return "video";
   if (extractYouTubeId(release.youtubeUrl)) return "youtube";
+  if (release.audio.audioUrl?.trim()) return "audio";
   if (release.audio.durationSec > 0 && release.audio.chords.length > 0) return "stems";
   return "none";
+}
+
+export function deriveTitleFromFilename(filename: string): string {
+  const withoutExt = filename.replace(/\.[^/.]+$/, "");
+  const cleaned = withoutExt
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "Unnamed";
+  const chars = [...cleaned];
+  if (chars.length <= MAX_TITLE_LENGTH) return cleaned;
+  const slice = chars.slice(0, MAX_TITLE_LENGTH + 1).join("");
+  const lastSpace = slice.lastIndexOf(" ");
+  return (lastSpace >= 6 ? slice.slice(0, lastSpace) : chars.slice(0, MAX_TITLE_LENGTH).join("")).trim();
+}
+
+export function pickItalicWordFromTitle(title: string): string {
+  const words = title
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^a-zA-Z0-9']+|[^a-zA-Z0-9']+$/g, ""))
+    .filter(Boolean);
+  if (words.length === 0) return "";
+  const stop = new Set(["a", "an", "the", "and", "or", "of", "in", "on", "at", "to", "for", "by", "with"]);
+  return words.find((w) => w.length >= 3 && !stop.has(w.toLowerCase())) || words[words.length - 1] || words[0];
 }
 
 export function extractYouTubeId(rawUrl?: string): string | null {
@@ -96,13 +121,38 @@ export function sanitizeReleaseForShare(release: ReleaseItem): {
   release: ReleaseItem;
   strippedInlineCover: boolean;
 } {
-  if (release.coverUrl.startsWith("data:") && release.coverUrl.length > 4000) {
-    return {
-      release: { ...release, coverUrl: "/covers/komorebi-signal.jpg" },
-      strippedInlineCover: true,
+  let next = release;
+  let strippedInlineCover = false;
+
+  if ((release.coverUrl.startsWith("data:") && release.coverUrl.length > 4000) || release.coverUrl.startsWith("blob:")) {
+    next = { ...next, coverUrl: "" };
+    strippedInlineCover = true;
+  }
+
+  if (next.videoUrl && (next.videoUrl.startsWith("blob:") || next.videoUrl.startsWith("data:"))) {
+    next = { ...next, videoUrl: undefined, localVideoKey: undefined };
+    strippedInlineCover = true;
+  } else if (next.localVideoKey) {
+    next = { ...next, localVideoKey: undefined };
+  }
+
+  if (
+    next.audio.audioUrl &&
+    (next.audio.audioUrl.startsWith("blob:") || next.audio.audioUrl.startsWith("data:"))
+  ) {
+    next = {
+      ...next,
+      audio: { ...next.audio, audioUrl: undefined, localAudioKey: undefined },
+    };
+    strippedInlineCover = true;
+  } else if (next.audio.localAudioKey) {
+    next = {
+      ...next,
+      audio: { ...next.audio, localAudioKey: undefined },
     };
   }
-  return { release, strippedInlineCover: false };
+
+  return { release: next, strippedInlineCover };
 }
 
 export function encodeSharePayload(payload: { release?: ReleaseItem; pins?: ReviewPin[] }): string {

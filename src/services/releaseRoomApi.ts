@@ -39,7 +39,20 @@ interface ReviewPinRow {
   created_at: string;
 }
 
+type StoredAudioJson = ReleaseItem["audio"] & {
+  videoUrl?: string;
+  localVideoKey?: string;
+};
+
 function rowToRelease(row: ReleaseRow): ReleaseItem {
+  const rawAudio = (row.audio ?? {
+    durationSec: 0,
+    bpm: 0,
+    musicalKey: "",
+    chords: [],
+    melody: [],
+  }) as StoredAudioJson;
+  const { videoUrl, localVideoKey, ...audioOnly } = rawAudio;
   return {
     id: row.id,
     slug: row.slug,
@@ -53,9 +66,17 @@ function rowToRelease(row: ReleaseRow): ReleaseItem {
     aspectLabel: row.aspect_label,
     coverUrl: row.cover_url,
     youtubeUrl: row.youtube_url ?? undefined,
+    videoUrl: typeof videoUrl === "string" && videoUrl.trim() ? videoUrl : undefined,
+    localVideoKey: typeof localVideoKey === "string" && localVideoKey.trim() ? localVideoKey : undefined,
     logline: row.logline,
     accentId: (row.accent_id || "terracotta") as AccentId,
-    audio: row.audio,
+    audio: {
+      ...audioOnly,
+      audioUrl:
+        audioOnly.audioUrl && !audioOnly.audioUrl.startsWith("blob:")
+          ? audioOnly.audioUrl
+          : undefined,
+    },
     stems: Array.isArray(row.stems) ? row.stems : [],
     cues: Array.isArray(row.cues) ? row.cues : [],
     credits: Array.isArray(row.credits) ? row.credits : [],
@@ -68,6 +89,25 @@ function releaseToRow(
   release: ReleaseItem,
   options?: { isDefault?: boolean; sortOrder?: number }
 ): ReleaseRow {
+  const cleanAudioUrl =
+    release.audio.audioUrl && !release.audio.audioUrl.startsWith("blob:")
+      ? release.audio.audioUrl
+      : undefined;
+  const cleanVideoUrl =
+    release.videoUrl &&
+    !release.videoUrl.startsWith("blob:") &&
+    !release.videoUrl.startsWith("data:")
+      ? release.videoUrl
+      : undefined;
+  const cleanCoverUrl = release.coverUrl.startsWith("blob:") ? "" : release.coverUrl;
+
+  const packedAudio: StoredAudioJson = {
+    ...release.audio,
+    audioUrl: cleanAudioUrl,
+    ...(cleanVideoUrl ? { videoUrl: cleanVideoUrl } : {}),
+    ...(release.localVideoKey ? { localVideoKey: release.localVideoKey } : {}),
+  };
+
   return {
     id: release.id,
     slug: release.slug,
@@ -79,11 +119,11 @@ function releaseToRow(
     release_date: release.releaseDate,
     runtime_label: release.runtimeLabel,
     aspect_label: release.aspectLabel,
-    cover_url: release.coverUrl,
+    cover_url: cleanCoverUrl,
     youtube_url: release.youtubeUrl ?? null,
     logline: release.logline,
     accent_id: release.accentId,
-    audio: release.audio,
+    audio: packedAudio,
     stems: release.stems,
     cues: release.cues,
     credits: release.credits,
@@ -266,7 +306,7 @@ export async function deleteReviewPinInDb(id: string): Promise<boolean> {
 }
 
 export async function uploadAssetToStorage(
-  folder: "covers" | "audio",
+  folder: "covers" | "audio" | "videos",
   releaseId: string,
   blob: Blob,
   ext: string,

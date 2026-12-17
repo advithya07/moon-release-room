@@ -46,6 +46,8 @@ export interface AudioProfile {
   melody: number[];
   /** Optional external audio file URL (MP3/WAV/OGG). */
   audioUrl?: string;
+  /** IndexedDB key when a local audio file is stored offline in this browser. */
+  localAudioKey?: string;
 }
 
 export interface ReleaseLinks {
@@ -69,6 +71,10 @@ export interface ReleaseItem {
   aspectLabel: string;
   coverUrl: string;
   youtubeUrl?: string;
+  /** Direct or uploaded short film video URL (MP4/WebM/MOV). */
+  videoUrl?: string;
+  /** IndexedDB key when a local video file is stored offline in this browser. */
+  localVideoKey?: string;
   logline: string;
   accentId: AccentId;
   audio: AudioProfile;

@@ -14,6 +14,7 @@ import { ReviewPanel } from "./components/ReviewPanel";
 import { StudioShelf } from "./components/StudioShelf";
 import { DEFAULT_RELEASES, DEFAULT_REVIEW_PINS } from "./data/releases";
 import { usePresence } from "./hooks/usePresence";
+import { deleteLocalMediaBlob, loadLocalMediaUrl } from "./lib/localMediaDb";
 import { isSupabaseConfigured } from "./lib/supabase";
 import {
   createSharedSessionInDb,
@@ -43,6 +44,7 @@ import {
 
 const STORAGE_RELEASES_KEY = "tmd_release_room_custom_v1";
 const STORAGE_PINS_KEY = "tmd_release_room_pins_v1";
+const STORAGE_ACTIVE_ID_KEY = "tmd_release_room_active_id_v1";
 const DEFAULT_IDS = new Set(DEFAULT_RELEASES.map((r) => r.id));
 
 type PanelId = "cinema" | "review" | "credits" | "catalog";
@@ -127,7 +129,13 @@ export function App() {
     }
   });
 
-  const [activeReleaseId, setActiveReleaseId] = useState<string>(DEFAULT_RELEASES[0].id);
+  const [activeReleaseId, setActiveReleaseId] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_ACTIVE_ID_KEY) || DEFAULT_RELEASES[0].id;
+    } catch {
+      return DEFAULT_RELEASES[0].id;
+    }
+  });
   const [mode, setMode] = useState<StudioMode>("premiere");
   const [stageView, setStageView] = useState<"audio" | "video">("audio");
   const [builderOpen, setBuilderOpen] = useState(false);
@@ -252,7 +260,10 @@ export function App() {
   const toastTimerRef = useRef<number | null>(null);
   const prevReleaseIdRef = useRef<string>(activeReleaseId);
   const prevYoutubeIdRef = useRef<string | null>(null);
+  const prevVideoUrlRef = useRef<string>("");
   const prevPlaybackSourceRef = useRef<string>("stems");
+  const builderOpenRef = useRef(builderOpen);
+  builderOpenRef.current = builderOpen;
 
   const notify = useCallback((message: string) => {
     setRenderedToast(message);
@@ -263,10 +274,78 @@ export function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3000);
   }, []);
 
+  const hydrateLocalMedia = useCallback(async (items: ReleaseItem[]): Promise<ReleaseItem[]> => {
+    return Promise.all(
+      items.map(async (rel) => {
+        let next = rel;
+        if (rel.localVideoKey && (!rel.videoUrl || rel.videoUrl.startsWith("blob:"))) {
+          const restored = await loadLocalMediaUrl(rel.localVideoKey);
+          if (restored) {
+            next = { ...next, videoUrl: restored };
+          }
+        }
+        if (
+          rel.audio.localAudioKey &&
+          (!rel.audio.audioUrl || rel.audio.audioUrl.startsWith("blob:"))
+        ) {
+          const restoredAudio = await loadLocalMediaUrl(rel.audio.localAudioKey);
+          if (restoredAudio) {
+            next = {
+              ...next,
+              audio: { ...next.audio, audioUrl: restoredAudio },
+            };
+          }
+        }
+        return next;
+      })
+    );
+  }, []);
+
+  // Re-hydrate local video/audio blobs from IndexedDB on startup
+  useEffect(() => {
+    let active = true;
+    void hydrateLocalMedia(releases).then((hydrated) => {
+      if (!active) return;
+      const changed = hydrated.some((h, idx) => h !== releases[idx]);
+      if (changed) {
+        setReleases(hydrated);
+      }
+    });
+    return () => {
+      active = false;
+    };
+    // Run once on mount to re-hydrate persisted IndexedDB blobs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Sync studio releases and review pins with Supabase + subscribe to realtime updates
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     let active = true;
+
+    const mergeIncomingWithLocal = async (dbReleases: ReleaseItem[]) => {
+      let localMap = new Map<string, ReleaseItem>();
+      try {
+        const saved = localStorage.getItem(STORAGE_RELEASES_KEY);
+        const custom: ReleaseItem[] = saved ? JSON.parse(saved) : [];
+        localMap = new Map(custom.map((r) => [r.id, r]));
+      } catch {
+        // Ignore storage read errors
+      }
+      const merged = dbReleases.map((dbRel) => {
+        const localRel = localMap.get(dbRel.id);
+        if (!localRel) return dbRel;
+        return {
+          ...dbRel,
+          localVideoKey: dbRel.localVideoKey || localRel.localVideoKey,
+          audio: {
+            ...dbRel.audio,
+            localAudioKey: dbRel.audio.localAudioKey || localRel.audio.localAudioKey,
+          },
+        };
+      });
+      return hydrateLocalMedia(merged);
+    };
 
     const loadFromDb = async () => {
       const [dbReleases, dbPins] = await Promise.all([
@@ -276,7 +355,10 @@ export function App() {
       if (!active) return;
 
       if (dbReleases && dbReleases.length > 0) {
-        setReleases(dbReleases);
+        const hydrated = await mergeIncomingWithLocal(dbReleases);
+        if (active && !builderOpenRef.current) {
+          setReleases(hydrated);
+        }
       } else if (dbReleases && dbReleases.length === 0) {
         await Promise.all(
           DEFAULT_RELEASES.map((rel, idx) => upsertReleaseInDb(rel, true, idx + 1))
@@ -292,9 +374,13 @@ export function App() {
 
     const unsubscribe = subscribeToStudioRealtime({
       onReleaseChange: () => {
-        void fetchReleasesFromDb().then((dbReleases) => {
-          if (active && dbReleases && dbReleases.length > 0) {
-            setReleases(dbReleases);
+        if (builderOpenRef.current) return;
+        void fetchReleasesFromDb().then(async (dbReleases) => {
+          if (active && !builderOpenRef.current && dbReleases && dbReleases.length > 0) {
+            const hydrated = await mergeIncomingWithLocal(dbReleases);
+            if (active && !builderOpenRef.current) {
+              setReleases(hydrated);
+            }
           }
         });
       },
@@ -311,7 +397,7 @@ export function App() {
       active = false;
       unsubscribe();
     };
-  }, []);
+  }, [hydrateLocalMedia]);
 
   // Dismiss all open workspace panels when clicking empty background outside cards & controls
   useEffect(() => {
@@ -411,11 +497,31 @@ export function App() {
     [activeRelease.youtubeUrl]
   );
 
+  const activeVideoUrl = activeRelease.videoUrl?.trim() || "";
+
+  // Persist active release ID across refreshes
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRelease.id);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [activeRelease.id]);
+
   // Persist custom releases and pins locally as instant cache / offline fallback
   useEffect(() => {
     try {
       const defaultsById = new Map(DEFAULT_RELEASES.map((r) => [r.id, JSON.stringify(r)]));
-      const changed = releases.filter((r) => defaultsById.get(r.id) !== JSON.stringify(r));
+      const changed = releases
+        .filter((r) => defaultsById.get(r.id) !== JSON.stringify(r))
+        .map((r) => ({
+          ...r,
+          videoUrl: r.videoUrl?.startsWith("blob:") ? undefined : r.videoUrl,
+          audio: {
+            ...r.audio,
+            audioUrl: r.audio.audioUrl?.startsWith("blob:") ? undefined : r.audio.audioUrl,
+          },
+        }));
       localStorage.setItem(STORAGE_RELEASES_KEY, JSON.stringify(changed));
     } catch {
       // Ignore storage quota errors
@@ -466,10 +572,12 @@ export function App() {
     if (!engineRef.current) return;
     const switchingRelease = prevReleaseIdRef.current !== activeRelease.id;
     const ytChanged = prevYoutubeIdRef.current !== activeYoutubeId;
+    const videoChanged = prevVideoUrlRef.current !== activeVideoUrl;
     const sourceChanged = prevPlaybackSourceRef.current !== playbackSource;
 
     prevReleaseIdRef.current = activeRelease.id;
     prevYoutubeIdRef.current = activeYoutubeId;
+    prevVideoUrlRef.current = activeVideoUrl;
     prevPlaybackSourceRef.current = playbackSource;
 
     engineRef.current.setProfile(activeRelease.audio, !switchingRelease);
@@ -480,29 +588,37 @@ export function App() {
       setDraftTimestamp(0);
       setInlinePinOpen(false);
       setForceStoryboard(false);
-      setStageView(activeYoutubeId ? "video" : "audio");
-    } else if (ytChanged || sourceChanged) {
-      if (playbackSource === "youtube" && isPlaying) {
+      setStageView(activeVideoUrl || activeYoutubeId ? "video" : "audio");
+    } else if (videoChanged || ytChanged || sourceChanged) {
+      if ((playbackSource === "youtube" || playbackSource === "video") && isPlaying) {
         engineRef.current.pause();
         setIsPlaying(false);
       }
-      if (activeYoutubeId) {
+      if (activeVideoUrl || activeYoutubeId) {
         setStageView("video");
         setForceStoryboard(false);
       } else if (playbackSource === "audio" || playbackSource === "none") {
         setStageView("audio");
       }
     }
-  }, [activeRelease.id, activeRelease.audio, activeYoutubeId, playbackSource, isPlaying]);
+  }, [
+    activeRelease.id,
+    activeRelease.audio,
+    activeVideoUrl,
+    activeYoutubeId,
+    playbackSource,
+    isPlaying,
+  ]);
 
-  // Pause YouTube playback if Cinema closes while YouTube is the active audio/video source
+  // Pause video/YouTube playback if Cinema closes while video is active
   useEffect(() => {
     if (
-      playbackSource === "youtube" &&
+      (playbackSource === "youtube" || playbackSource === "video") &&
       !forceStoryboard &&
       isPlaying &&
       !openPanels.includes("cinema")
     ) {
+      engineRef.current?.pause();
       setIsPlaying(false);
     }
   }, [openPanels, playbackSource, forceStoryboard, isPlaying]);
@@ -534,6 +650,32 @@ export function App() {
       setIsPlaying(false);
       notify("Add a YouTube link or upload an audio track in Drop Builder to play this drop.");
       setBuilderOpen(true);
+      return;
+    }
+
+    if (playbackSource === "video") {
+      if (!forceStoryboard) {
+        if (isPlaying) {
+          engine?.pause();
+          setIsPlaying(false);
+        } else {
+          setStageView("video");
+          showPanel("cinema");
+          setIsPlaying(true);
+          if (activeRelease.audio.audioUrl?.trim() && engine) {
+            void engine.play();
+          }
+        }
+        return;
+      }
+      if (!engine) return;
+      if (isPlaying) {
+        engine.pause();
+        setIsPlaying(false);
+      } else {
+        void engine.play({ silent: !activeRelease.audio.audioUrl?.trim() });
+        setIsPlaying(true);
+      }
       return;
     }
 
@@ -581,6 +723,43 @@ export function App() {
     [activeRelease.audio.durationSec]
   );
 
+  const handleVideoTime = useCallback(
+    (sec: number) => {
+      if (playbackSource === "video" && !forceStoryboard) {
+        setCurrentTime(sec);
+      }
+    },
+    [playbackSource, forceStoryboard]
+  );
+
+  const handleVideoState = useCallback(
+    (playing: boolean, ended?: boolean) => {
+      if (playbackSource !== "video" || forceStoryboard) return;
+      setIsPlaying(playing);
+      if (ended) {
+        engineRef.current?.pause();
+        setCurrentTime(0);
+        setDraftTimestamp(0);
+      }
+    },
+    [playbackSource, forceStoryboard]
+  );
+
+  const handleVideoDuration = useCallback((durationSec: number) => {
+    if (durationSec <= 0) return;
+    setReleases((prev) =>
+      prev.map((rel) =>
+        rel.id === prevReleaseIdRef.current && rel.audio.durationSec <= 0
+          ? {
+              ...rel,
+              runtimeLabel: formatTimecode(durationSec),
+              audio: { ...rel.audio, durationSec },
+            }
+          : rel
+      )
+    );
+  }, []);
+
   const handleYouTubeTime = useCallback(
     (sec: number) => {
       if (playbackSource === "youtube" && !forceStoryboard) {
@@ -618,7 +797,7 @@ export function App() {
   }, []);
 
   const handleToggleStoryboard = useCallback(() => {
-    if (playbackSource === "youtube" && isPlaying) {
+    if ((playbackSource === "youtube" || playbackSource === "video") && isPlaying) {
       engineRef.current?.pause();
       setIsPlaying(false);
     }
@@ -715,10 +894,19 @@ export function App() {
   );
 
   const handleDeleteRelease = (id: string) => {
+    const target = releases.find((r) => r.id === id);
+    if (target?.localVideoKey) {
+      void deleteLocalMediaBlob(target.localVideoKey);
+    }
+    if (target?.audio.localAudioKey) {
+      void deleteLocalMediaBlob(target.audio.localAudioKey);
+    }
     setReleases((prev) => {
       const remaining = prev.filter((r) => r.id !== id);
       if (remaining.length === 0) return DEFAULT_RELEASES;
-      setActiveReleaseId(remaining[0].id);
+      if (activeReleaseId === id) {
+        setActiveReleaseId(remaining[0].id);
+      }
       return remaining;
     });
     setPins((prev) => prev.filter((p) => p.releaseId !== id));
@@ -915,6 +1103,9 @@ export function App() {
               onTogglePinStatus={handleTogglePinStatus}
               onTogglePlay={handleTogglePlay}
               onSeek={handleSeek}
+              onVideoTime={handleVideoTime}
+              onVideoState={handleVideoState}
+              onVideoDuration={handleVideoDuration}
               onYouTubeTime={handleYouTubeTime}
               onYouTubeState={handleYouTubeState}
               onYouTubeDuration={handleYouTubeDuration}
@@ -1047,7 +1238,10 @@ export function App() {
             <StudioShelf
               releases={releases}
               activeReleaseId={activeRelease.id}
+              defaultIds={DEFAULT_IDS}
               onSelect={(id) => setActiveReleaseId(id)}
+              onDelete={handleDeleteRelease}
+              onNewDrop={() => setBuilderOpen(true)}
             />
           </div>
         </section>
