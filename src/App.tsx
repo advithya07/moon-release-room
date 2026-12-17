@@ -1,0 +1,759 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { X } from "lucide-react";
+import {
+  DEFAULT_STEM_MIX,
+  StudioStemEngine,
+  type StemMixState,
+} from "./audio/stemEngine";
+import { CreditsAndLinks } from "./components/CreditsAndLinks";
+import { DropBuilderDrawer } from "./components/DropBuilderDrawer";
+import { HeroStage } from "./components/HeroStage";
+import { HeroViewport } from "./components/HeroViewport";
+import { PressKitModal } from "./components/PressKitModal";
+import { ReviewPanel } from "./components/ReviewPanel";
+import { StudioShelf } from "./components/StudioShelf";
+import { DEFAULT_RELEASES, DEFAULT_REVIEW_PINS } from "./data/releases";
+import { usePresence } from "./hooks/usePresence";
+import type { ReleaseItem, ReviewPin, StudioMode } from "./types/release";
+import {
+  copyToClipboard,
+  decodeSharePayload,
+  downloadTextFile,
+  encodeSharePayload,
+  extractYouTubeId,
+  formatReviewMarkdown,
+  sanitizeReleaseForShare,
+} from "./utils/shareState";
+
+const STORAGE_RELEASES_KEY = "tmd_release_room_custom_v1";
+const STORAGE_PINS_KEY = "tmd_release_room_pins_v1";
+const DEFAULT_IDS = new Set(DEFAULT_RELEASES.map((r) => r.id));
+
+type PanelId = "cinema" | "review" | "credits" | "catalog";
+
+const PANEL_LABELS: Record<PanelId, string> = {
+  cinema: "Cinema",
+  review: "Review",
+  credits: "Credits",
+  catalog: "Catalog",
+};
+
+function PanelTabs({
+  current,
+  openPanels,
+  onOpen,
+  onCloseSelf,
+}: {
+  current: PanelId;
+  openPanels: PanelId[];
+  onOpen: (name: PanelId) => void;
+  onCloseSelf: () => void;
+}) {
+  return (
+    <div className="panel-tabs-bar">
+      <nav className="panel-tabs" aria-label="Studio panels">
+        {(["cinema", "review", "credits", "catalog"] as const).map((id) => {
+          const isOpen = openPanels.includes(id);
+          const isCurrent = current === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              className={`panel-tab-btn ${isCurrent ? "is-current" : isOpen ? "is-open" : ""}`}
+              aria-pressed={isOpen}
+              onClick={() => onOpen(id)}
+            >
+              {PANEL_LABELS[id]}
+            </button>
+          );
+        })}
+      </nav>
+      <button
+        type="button"
+        className="liquid-glass-circle icon-circle-sm panel-close-btn"
+        onClick={onCloseSelf}
+        aria-label={`Close ${PANEL_LABELS[current]} panel`}
+        title={`Close ${PANEL_LABELS[current]}`}
+      >
+        <X size={14} />
+      </button>
+    </div>
+  );
+}
+
+export function App() {
+  const [releases, setReleases] = useState<ReleaseItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_RELEASES_KEY);
+      const custom: ReleaseItem[] = saved ? JSON.parse(saved) : [];
+      const merged = [...DEFAULT_RELEASES];
+      custom.forEach((item) => {
+        const idx = merged.findIndex((r) => r.id === item.id);
+        if (idx >= 0) merged[idx] = item;
+        else merged.unshift(item);
+      });
+      return merged;
+    } catch {
+      return DEFAULT_RELEASES;
+    }
+  });
+
+  const [pins, setPins] = useState<ReviewPin[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_PINS_KEY);
+      return saved ? JSON.parse(saved) : DEFAULT_REVIEW_PINS;
+    } catch {
+      return DEFAULT_REVIEW_PINS;
+    }
+  });
+
+  const [activeReleaseId, setActiveReleaseId] = useState<string>(DEFAULT_RELEASES[0].id);
+  const [mode, setMode] = useState<StudioMode>("premiere");
+  const [stageView, setStageView] = useState<"audio" | "video">("audio");
+  const [builderOpen, setBuilderOpen] = useState(false);
+  const [pressKitOpen, setPressKitOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [openPanels, setOpenPanels] = useState<PanelId[]>([]);
+  const [panelOrder, setPanelOrder] = useState<PanelId[]>([
+    "cinema",
+    "review",
+    "credits",
+    "catalog",
+  ]);
+
+  const focusPanel = useCallback((name: PanelId) => {
+    setPanelOrder((order) =>
+      order[order.length - 1] === name ? order : [...order.filter((p) => p !== name), name]
+    );
+  }, []);
+
+  const showPanel = useCallback(
+    (name: PanelId) => {
+      focusPanel(name);
+      setOpenPanels((open) => (open.includes(name) ? open : [...open, name]));
+    },
+    [focusPanel]
+  );
+
+  const togglePanel = useCallback(
+    (name: PanelId) => {
+      setOpenPanels((open) => {
+        if (open.includes(name)) {
+          return open.filter((p) => p !== name);
+        }
+        focusPanel(name);
+        return [...open, name];
+      });
+    },
+    [focusPanel]
+  );
+
+  const closePanel = useCallback((name: PanelId) => {
+    setOpenPanels((open) => open.filter((p) => p !== name));
+  }, []);
+
+  const closePanels = useCallback(() => {
+    setOpenPanels([]);
+  }, []);
+
+  const [inlinePinOpen, setInlinePinOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [renderedToast, setRenderedToast] = useState<string>("");
+
+  const shortcutsPresence = usePresence(shortcutsOpen, 240);
+  const toastPresence = usePresence(Boolean(toast), 220);
+
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [draftTimestamp, setDraftTimestamp] = useState(0);
+  const [stemMix, setStemMix] = useState<StemMixState>(DEFAULT_STEM_MIX);
+
+  const engineRef = useRef<StudioStemEngine | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const prevReleaseIdRef = useRef<string>(activeReleaseId);
+
+  const notify = useCallback((message: string) => {
+    setRenderedToast(message);
+    setToast(message);
+    if (toastTimerRef.current !== null) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3000);
+  }, []);
+
+  // Dismiss all open workspace panels when clicking empty background outside cards & controls
+  useEffect(() => {
+    if (openPanels.length === 0) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest(
+          ".workspace-card, .hero-nav-wrap, .hero-circle-row, .hero-capsule-wrap, .overlay-backdrop, .modal-center-wrap, .toast-pill"
+        )
+      ) {
+        return;
+      }
+      closePanels();
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [openPanels.length, closePanels]);
+
+  // Hydrate shared release / review links on mount
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const modeParam = params.get("mode");
+    if (modeParam === "review") setMode("review");
+    if (modeParam === "builder") setBuilderOpen(true);
+
+    const hash = window.location.hash;
+    if (hash.startsWith("#drop=") || hash.startsWith("#review=")) {
+      const token = hash.split("=")[1];
+      const decoded = decodeSharePayload(token);
+      if (decoded?.release) {
+        const sharedRel = decoded.release;
+        setReleases((prev) => {
+          const exists = prev.some((r) => r.id === sharedRel.id);
+          return exists
+            ? prev.map((r) => (r.id === sharedRel.id ? sharedRel : r))
+            : [sharedRel, ...prev];
+        });
+        setActiveReleaseId(sharedRel.id);
+      }
+      if (decoded?.pins) {
+        const incoming = decoded.pins;
+        setPins((prev) => {
+          const incomingIds = new Set(incoming.map((p) => p.id));
+          return [...incoming, ...prev.filter((p) => !incomingIds.has(p.id))];
+        });
+        setMode("review");
+      }
+    }
+  }, []);
+
+  const activeRelease = useMemo(
+    () => releases.find((r) => r.id === activeReleaseId) ?? releases[0],
+    [releases, activeReleaseId]
+  );
+
+  // Persist custom releases and pins locally
+  useEffect(() => {
+    try {
+      const defaultsById = new Map(DEFAULT_RELEASES.map((r) => [r.id, JSON.stringify(r)]));
+      const changed = releases.filter((r) => defaultsById.get(r.id) !== JSON.stringify(r));
+      localStorage.setItem(STORAGE_RELEASES_KEY, JSON.stringify(changed));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [releases]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_PINS_KEY, JSON.stringify(pins));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [pins]);
+
+  // Initialize Web Audio stem engine once
+  useEffect(() => {
+    const engine = new StudioStemEngine(activeRelease.audio, {
+      onTimeUpdate: (t) => setCurrentTime(t),
+      onEnded: () => {
+        setIsPlaying(false);
+        setCurrentTime(0);
+      },
+      onError: (msg) => notify(msg),
+    });
+    engineRef.current = engine;
+    return () => {
+      engine.dispose();
+      engineRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Update audio profile: reset position only when switching between releases
+  useEffect(() => {
+    if (!engineRef.current) return;
+    const switchingRelease = prevReleaseIdRef.current !== activeRelease.id;
+    prevReleaseIdRef.current = activeRelease.id;
+    engineRef.current.setProfile(activeRelease.audio, !switchingRelease);
+    if (switchingRelease) {
+      setIsPlaying(false);
+      setCurrentTime(0);
+      setDraftTimestamp(0);
+      setInlinePinOpen(false);
+      setStageView(extractYouTubeId(activeRelease.youtubeUrl) ? "video" : "audio");
+    }
+  }, [activeRelease.id, activeRelease.audio, activeRelease.youtubeUrl]);
+
+  useEffect(() => {
+    engineRef.current?.setMix(stemMix);
+  }, [stemMix]);
+
+  const handleNavSection = useCallback(
+    (sectionId: string) => {
+      const panel: PanelId = sectionId.includes("review")
+        ? "review"
+        : sectionId.includes("catalog")
+          ? "catalog"
+          : sectionId.includes("credits")
+            ? "credits"
+            : "cinema";
+      togglePanel(panel);
+      if (panel === "review") setMode("review");
+      if (panel === "catalog") setMode("premiere");
+    },
+    [togglePanel]
+  );
+
+  const handleTogglePlay = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (isPlaying) {
+      engine.pause();
+      setIsPlaying(false);
+    } else {
+      void engine.play();
+      setIsPlaying(true);
+    }
+  }, [isPlaying]);
+
+  const handleSeek = useCallback((sec: number) => {
+    engineRef.current?.seek(sec);
+    setDraftTimestamp(Math.max(0, sec));
+  }, []);
+
+  const handleToggleStem = (id: "chords" | "melody" | "texture") => {
+    setStemMix((prev) => ({
+      ...prev,
+      [id]: { ...prev[id], enabled: !prev[id].enabled },
+    }));
+  };
+
+  const handleSoloStem = (id: "chords" | "melody" | "texture") => {
+    setStemMix((prev) => {
+      const othersMuted = (["chords", "melody", "texture"] as const)
+        .filter((k) => k !== id)
+        .every((k) => !prev[k].enabled);
+      if (prev[id].enabled && othersMuted) {
+        return {
+          chords: { ...prev.chords, enabled: true },
+          melody: { ...prev.melody, enabled: true },
+          texture: { ...prev.texture, enabled: true },
+        };
+      }
+      return {
+        chords: { ...prev.chords, enabled: id === "chords" },
+        melody: { ...prev.melody, enabled: id === "melody" },
+        texture: { ...prev.texture, enabled: id === "texture" },
+      };
+    });
+  };
+
+  const handleStemVolume = (id: "chords" | "melody" | "texture", volume: number) => {
+    setStemMix((prev) => ({
+      ...prev,
+      [id]: {
+        enabled: volume > 0 ? true : prev[id].enabled,
+        volume,
+      },
+    }));
+  };
+
+  const activePins = useMemo(
+    () => pins.filter((p) => p.releaseId === activeRelease.id),
+    [pins, activeRelease.id]
+  );
+
+  const openPinCount = useMemo(
+    () => activePins.filter((p) => p.status === "Open").length,
+    [activePins]
+  );
+
+  const handleAddPin = (input: Omit<ReviewPin, "id" | "createdAt">) => {
+    const created: ReviewPin = {
+      ...input,
+      id: `pin-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setPins((prev) => [...prev, created]);
+    notify(`Pinned ${created.category} note at ${created.timestampSec.toFixed(1)}s.`);
+  };
+
+  const handleTogglePinStatus = (id: string) => {
+    setPins((prev) =>
+      prev.map((p) =>
+        p.id === id ? { ...p, status: p.status === "Open" ? "Resolved" : "Open" } : p
+      )
+    );
+  };
+
+  const handleDeletePin = (id: string) => {
+    setPins((prev) => prev.filter((p) => p.id !== id));
+    notify("Removed review pin.");
+  };
+
+  const upsertRelease = useCallback((next: ReleaseItem) => {
+    setReleases((prev) => {
+      const exists = prev.some((r) => r.id === next.id);
+      return exists ? prev.map((r) => (r.id === next.id ? next : r)) : [next, ...prev];
+    });
+    setActiveReleaseId(next.id);
+  }, []);
+
+  const handleDeleteRelease = (id: string) => {
+    setReleases((prev) => {
+      const remaining = prev.filter((r) => r.id !== id);
+      if (remaining.length === 0) return DEFAULT_RELEASES;
+      setActiveReleaseId(remaining[0].id);
+      return remaining;
+    });
+    notify("Removed custom drop from Studio Catalog.");
+  };
+
+  const handleResetAllDefaults = () => {
+    localStorage.removeItem(STORAGE_RELEASES_KEY);
+    localStorage.removeItem(STORAGE_PINS_KEY);
+    setReleases(DEFAULT_RELEASES);
+    setPins(DEFAULT_REVIEW_PINS);
+    setActiveReleaseId(DEFAULT_RELEASES[0].id);
+    notify("Restored original Studio Catalog and demo notes.");
+  };
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el?.isContentEditable) {
+        return;
+      }
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        handleTogglePlay();
+      } else if (e.key.toLowerCase() === "j") {
+        handleSeek(currentTime - 5);
+      } else if (e.key.toLowerCase() === "l") {
+        handleSeek(currentTime + 5);
+      } else if (e.key.toLowerCase() === "r") {
+        setMode((m) => (m === "review" ? "premiere" : "review"));
+        showPanel("review");
+      } else if (e.key.toLowerCase() === "n") {
+        setMode("review");
+        setDraftTimestamp(currentTime);
+        setInlinePinOpen(true);
+        showPanel("cinema");
+      } else if (e.key.toLowerCase() === "b") {
+        setBuilderOpen((o) => !o);
+      } else if (e.key === "?") {
+        setShortcutsOpen((o) => !o);
+      } else if (e.key === "Escape") {
+        if (shortcutsOpen) {
+          setShortcutsOpen(false);
+        } else if (pressKitOpen) {
+          setPressKitOpen(false);
+        } else if (builderOpen) {
+          setBuilderOpen(false);
+        } else if (inlinePinOpen) {
+          setInlinePinOpen(false);
+        } else if (openPanels.length > 0) {
+          closePanels();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    handleTogglePlay,
+    handleSeek,
+    currentTime,
+    showPanel,
+    closePanels,
+    shortcutsOpen,
+    pressKitOpen,
+    builderOpen,
+    inlinePinOpen,
+    openPanels.length,
+  ]);
+
+  const panelZ = (name: PanelId) => 41 + panelOrder.indexOf(name);
+
+  return (
+    <div className="app-shell">
+      <HeroViewport
+        releases={releases}
+        activeRelease={activeRelease}
+        openPanels={openPanels}
+        openPinCount={openPinCount}
+        isPlaying={isPlaying}
+        currentTime={currentTime}
+        engineRef={engineRef}
+        onSelectRelease={(id) => setActiveReleaseId(id)}
+        onChangeMode={setMode}
+        onTogglePlay={handleTogglePlay}
+        onOpenCinema={() => {
+          setStageView("video");
+          togglePanel("cinema");
+        }}
+        onOpenReview={() => {
+          setMode("review");
+          togglePanel("review");
+        }}
+        onShareRelease={async () => {
+          const { release: safeRelease } = sanitizeReleaseForShare(activeRelease);
+          const token = encodeSharePayload({ release: safeRelease });
+          const url = `${window.location.origin}${window.location.pathname}#drop=${token}`;
+          const ok = await copyToClipboard(url);
+          if (ok) {
+            notify("Copied shareable release link.");
+          } else {
+            window.location.hash = `drop=${token}`;
+            notify("Updated address bar URL so you can copy the release link.");
+          }
+        }}
+        onOpenBuilder={() => setBuilderOpen(true)}
+        onOpenPressKit={() => setPressKitOpen(true)}
+        onNavigateSection={handleNavSection}
+      />
+
+      <div className="workspace-layer">
+        <section
+          className={`liquid-glass-overlay workspace-card card-cinema ${
+            openPanels.includes("cinema") ? "is-open" : ""
+          }`}
+          style={{ zIndex: panelZ("cinema") }}
+          aria-hidden={!openPanels.includes("cinema")}
+          onPointerDown={() => focusPanel("cinema")}
+        >
+          <PanelTabs
+            current="cinema"
+            openPanels={openPanels}
+            onOpen={showPanel}
+            onCloseSelf={() => closePanel("cinema")}
+          />
+          <div className="workspace-card-body">
+            <HeroStage
+              release={activeRelease}
+              mode={mode}
+              stageView={stageView}
+              onStageViewChange={setStageView}
+              isPlaying={isPlaying}
+              currentTime={currentTime}
+              stemMix={stemMix}
+              pins={activePins}
+              engineRef={engineRef}
+              inlinePinOpen={inlinePinOpen}
+              draftTimestamp={draftTimestamp}
+              onCloseInlinePin={() => setInlinePinOpen(false)}
+              onOpenInlinePinAt={(sec) => {
+                setDraftTimestamp(sec);
+                setInlinePinOpen(true);
+              }}
+              onAddPin={handleAddPin}
+              onTogglePinStatus={handleTogglePinStatus}
+              onTogglePlay={handleTogglePlay}
+              onSeek={handleSeek}
+              onToggleStem={handleToggleStem}
+              onSoloStem={handleSoloStem}
+              onStemVolume={handleStemVolume}
+            />
+          </div>
+        </section>
+
+        <section
+          className={`liquid-glass-overlay workspace-card card-review ${
+            openPanels.includes("review") ? "is-open" : ""
+          }`}
+          style={{ zIndex: panelZ("review") }}
+          aria-hidden={!openPanels.includes("review")}
+          onPointerDown={() => focusPanel("review")}
+        >
+          <PanelTabs
+            current="review"
+            openPanels={openPanels}
+            onOpen={showPanel}
+            onCloseSelf={() => closePanel("review")}
+          />
+          <div className="workspace-card-body">
+            <ReviewPanel
+              release={activeRelease}
+              pins={activePins}
+              draftTimestamp={draftTimestamp}
+              onDraftTimestampChange={setDraftTimestamp}
+              onAddPin={handleAddPin}
+              onTogglePinStatus={handleTogglePinStatus}
+              onDeletePin={handleDeletePin}
+              onJumpToTime={handleSeek}
+              onExportMarkdown={async () => {
+                const md = formatReviewMarkdown(activeRelease, activePins);
+                const ok = await copyToClipboard(md);
+                if (ok) {
+                  notify("Copied Markdown review list to clipboard.");
+                } else {
+                  downloadTextFile(`${activeRelease.slug}-review-notes.md`, md, "text/markdown");
+                  notify("Clipboard unavailable; downloaded review-notes.md instead.");
+                }
+                return ok;
+              }}
+              onDownloadMarkdown={() => {
+                const md = formatReviewMarkdown(activeRelease, activePins);
+                downloadTextFile(`${activeRelease.slug}-review-notes.md`, md, "text/markdown");
+                notify(`Saved ${activeRelease.slug}-review-notes.md.`);
+              }}
+              onCopyReviewLink={async () => {
+                const { release: safeRelease, strippedInlineCover } =
+                  sanitizeReleaseForShare(activeRelease);
+                const token = encodeSharePayload({ release: safeRelease, pins: activePins });
+                const url = `${window.location.origin}${window.location.pathname}#review=${token}`;
+                const ok = await copyToClipboard(url);
+                if (ok) {
+                  notify(
+                    strippedInlineCover
+                      ? "Copied Team Review link (custom uploaded cover stays local)."
+                      : "Copied shareable Team Review link."
+                  );
+                } else {
+                  window.location.hash = `review=${token}`;
+                  notify(
+                    "Updated URL hash with review session so you can copy from the address bar."
+                  );
+                }
+              }}
+            />
+          </div>
+        </section>
+
+        <section
+          className={`liquid-glass-overlay workspace-card card-credits ${
+            openPanels.includes("credits") ? "is-open" : ""
+          }`}
+          style={{ zIndex: panelZ("credits") }}
+          aria-hidden={!openPanels.includes("credits")}
+          onPointerDown={() => focusPanel("credits")}
+        >
+          <PanelTabs
+            current="credits"
+            openPanels={openPanels}
+            onOpen={showPanel}
+            onCloseSelf={() => closePanel("credits")}
+          />
+          <div className="workspace-card-body">
+            <CreditsAndLinks release={activeRelease} onNotify={notify} />
+          </div>
+        </section>
+
+        <section
+          className={`liquid-glass-overlay workspace-card card-catalog ${
+            openPanels.includes("catalog") ? "is-open" : ""
+          }`}
+          style={{ zIndex: panelZ("catalog") }}
+          aria-hidden={!openPanels.includes("catalog")}
+          onPointerDown={() => focusPanel("catalog")}
+        >
+          <PanelTabs
+            current="catalog"
+            openPanels={openPanels}
+            onOpen={showPanel}
+            onCloseSelf={() => closePanel("catalog")}
+          />
+          <div className="workspace-card-body">
+            <StudioShelf
+              releases={releases}
+              activeReleaseId={activeRelease.id}
+              onSelect={(id) => setActiveReleaseId(id)}
+            />
+          </div>
+        </section>
+      </div>
+
+      <DropBuilderDrawer
+        open={builderOpen}
+        activeRelease={activeRelease}
+        isDefaultRelease={DEFAULT_IDS.has(activeRelease.id)}
+        onLivePreview={upsertRelease}
+        onSaveRelease={upsertRelease}
+        onRevertPreview={upsertRelease}
+        onDeleteRelease={handleDeleteRelease}
+        onResetAllDefaults={handleResetAllDefaults}
+        onClose={() => setBuilderOpen(false)}
+        onNotify={notify}
+      />
+
+      <PressKitModal
+        open={pressKitOpen}
+        release={activeRelease}
+        onClose={() => setPressKitOpen(false)}
+        onNotify={notify}
+      />
+
+      {shortcutsPresence.mounted && (
+        <div
+          className="modal-center-wrap"
+          data-state={shortcutsPresence.state}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keyboard shortcuts"
+          onTransitionEnd={shortcutsPresence.onTransitionEnd}
+          onAnimationEnd={shortcutsPresence.onAnimationEnd}
+          onClick={() => setShortcutsOpen(false)}
+        >
+          <div
+            className="liquid-glass-overlay modal-card"
+            style={{ width: "min(440px, 100%)" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="drawer-header">
+              <h2 className="section-heading" style={{ fontSize: "1.05rem" }}>
+                Studio Shortcuts
+              </h2>
+              <button
+                type="button"
+                className="liquid-glass-circle icon-circle-sm"
+                onClick={() => setShortcutsOpen(false)}
+                aria-label="Close shortcuts"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="drawer-body" style={{ gap: 10 }}>
+              {[
+                ["Space", "Play or pause audio stems"],
+                ["J / L", "Skip backward or forward 5 seconds"],
+                ["R", "Toggle Team Review mode"],
+                ["N", "Pin a review note at current time"],
+                ["B", "Open or close Drop Builder"],
+                ["?", "Show or hide Studio Shortcuts"],
+              ].map(([key, desc]) => (
+                <div key={key} className="credit-row">
+                  <span className="tabular" style={{ fontWeight: 600 }}>
+                    {key}
+                  </span>
+                  <span style={{ color: "var(--fg-soft)", fontSize: "0.88rem" }}>{desc}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toastPresence.mounted && (
+        <div
+          className="toast-pill"
+          data-state={toastPresence.state}
+          role="status"
+          aria-live="polite"
+          onTransitionEnd={toastPresence.onTransitionEnd}
+          onAnimationEnd={toastPresence.onAnimationEnd}
+        >
+          {toast ?? renderedToast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

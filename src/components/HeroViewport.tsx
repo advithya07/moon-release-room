@@ -1,0 +1,291 @@
+import { Fragment, useEffect, useRef, useState } from "react";
+import { Film, MessageSquareText, Pause, Play, Share2 } from "lucide-react";
+import type { StudioStemEngine } from "../audio/stemEngine";
+import type { ReleaseItem, StudioMode } from "../types/release";
+import { formatTimecode } from "../utils/shareState";
+import { TopBar } from "./TopBar";
+
+interface HeroViewportProps {
+  releases: ReleaseItem[];
+  activeRelease: ReleaseItem;
+  openPanels: string[];
+  openPinCount: number;
+  isPlaying: boolean;
+  currentTime: number;
+  engineRef: React.MutableRefObject<StudioStemEngine | null>;
+  onSelectRelease: (id: string) => void;
+  onChangeMode: (mode: StudioMode) => void;
+  onTogglePlay: () => void;
+  onOpenCinema: () => void;
+  onOpenReview: () => void;
+  onShareRelease: () => void;
+  onOpenBuilder: () => void;
+  onOpenPressKit: () => void;
+  onNavigateSection: (sectionId: string) => void;
+}
+
+export function HeroViewport({
+  releases,
+  activeRelease,
+  openPanels = [],
+  openPinCount,
+  isPlaying,
+  currentTime,
+  engineRef,
+  onSelectRelease,
+  onChangeMode,
+  onTogglePlay,
+  onOpenCinema,
+  onOpenReview,
+  onShareRelease,
+  onOpenBuilder,
+  onOpenPressKit,
+  onNavigateSection,
+}: HeroViewportProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const miniWaveRef = useRef<HTMLCanvasElement | null>(null);
+  const currentTimeRef = useRef(currentTime);
+  currentTimeRef.current = currentTime;
+
+  const initialIdRef = useRef(activeRelease.id);
+  const [animateHeadline, setAnimateHeadline] = useState(false);
+
+  useEffect(() => {
+    if (activeRelease.id !== initialIdRef.current) {
+      setAnimateHeadline(true);
+    }
+  }, [activeRelease.id]);
+
+  // Maintain calm 0.5x ambient playback rate
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    vid.playbackRate = 0.5;
+    const onPlay = () => {
+      vid.playbackRate = 0.5;
+    };
+    vid.addEventListener("play", onPlay);
+    return () => vid.removeEventListener("play", onPlay);
+  }, []);
+
+  const drawMiniWave = () => {
+    const canvas = miniWaveRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (width <= 0 || height <= 0) return;
+
+    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const barCount = 18;
+    const bars = engineRef.current?.getFrequencyBars(barCount) ?? new Array(barCount).fill(0.18);
+    const gap = 2;
+    const barW = Math.max(2, (width - gap * (barCount - 1)) / barCount);
+    const progressRatio =
+      activeRelease.audio.durationSec > 0
+        ? currentTimeRef.current / activeRelease.audio.durationSec
+        : 0;
+
+    bars.forEach((amp, idx) => {
+      const x = idx * (barW + gap);
+      const h = Math.max(3, amp * (height - 2));
+      const y = (height - h) / 2;
+      const passed = idx / barCount <= progressRatio;
+      ctx.fillStyle = passed ? "rgba(255, 255, 255, 0.96)" : "rgba(255, 255, 255, 0.36)";
+      ctx.beginPath();
+      ctx.roundRect(x, y, barW, h, 999);
+      ctx.fill();
+    });
+  };
+
+  // Continuous 60fps loop only while playing
+  useEffect(() => {
+    if (!isPlaying) {
+      drawMiniWave();
+      return;
+    }
+    let rafId = 0;
+    const loop = () => {
+      drawMiniWave();
+      rafId = requestAnimationFrame(loop);
+    };
+    rafId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(rafId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPlaying, activeRelease.id, activeRelease.audio.durationSec]);
+
+  // Redraw when seeking while paused
+  useEffect(() => {
+    if (!isPlaying) {
+      drawMiniWave();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentTime, isPlaying]);
+
+  const renderHeadline = () => {
+    const word = activeRelease.italicWord?.trim();
+    const totalLen = Math.max(1, [...activeRelease.title].length);
+
+    const renderWords = (text: string, offset: number) => {
+      const tokens = text.split(/( +)/);
+      let cursor = offset;
+      return tokens.map((token, tokenIdx) => {
+        if (!token) return null;
+        if (/^ +$/.test(token)) {
+          cursor += token.length;
+          return <Fragment key={`sp-${offset}-${tokenIdx}`}>{token}</Fragment>;
+        }
+        const wordStart = cursor;
+        cursor += [...token].length;
+        return (
+          <span key={`w-${wordStart}`} className="headline-word">
+            {[...token].map((char, charIdx) => (
+              <span
+                key={wordStart + charIdx}
+                className={animateHeadline ? "headline-char" : undefined}
+                style={
+                  animateHeadline
+                    ? { animationDelay: `${((wordStart + charIdx) / totalLen) * 540}ms` }
+                    : undefined
+                }
+              >
+                {char}
+              </span>
+            ))}
+          </span>
+        );
+      });
+    };
+
+    if (!word || !activeRelease.title.includes(word)) {
+      return renderWords(activeRelease.title, 0);
+    }
+    const idx = activeRelease.title.indexOf(word);
+    const before = activeRelease.title.slice(0, idx);
+    const after = activeRelease.title.slice(idx + word.length);
+    return (
+      <>
+        {renderWords(before, 0)}
+        <em>{renderWords(word, idx)}</em>
+        {renderWords(after, idx + word.length)}
+      </>
+    );
+  };
+
+  const cinemaOpen = openPanels.includes("cinema");
+  const reviewOpen = openPanels.includes("review");
+
+  return (
+    <section className="hero-viewport" aria-label="Release Premiere Hero">
+      <video
+        ref={videoRef}
+        src="/ambient-loop.mp4"
+        className="hero-bg-video"
+        muted
+        autoPlay
+        loop
+        playsInline
+        preload="auto"
+        aria-hidden="true"
+      />
+      <div className="hero-bottom-feather" aria-hidden="true" />
+
+      <TopBar
+        releases={releases}
+        activeReleaseId={activeRelease.id}
+        openPanels={openPanels}
+        onSelectRelease={onSelectRelease}
+        onChangeMode={onChangeMode}
+        onNavigateSection={onNavigateSection}
+        onOpenBuilder={onOpenBuilder}
+        onOpenPressKit={onOpenPressKit}
+      />
+
+      <div className="hero-center">
+        <h1 key={activeRelease.id} className="hero-headline" aria-label={activeRelease.title}>
+          {renderHeadline()}
+        </h1>
+
+        <p className="hero-subline">
+          {activeRelease.subtitle}{" "}
+          <span style={{ whiteSpace: "nowrap" }}>
+            ({activeRelease.catalogNo}, {activeRelease.runtimeLabel}, {activeRelease.audio.bpm} BPM)
+          </span>
+        </p>
+
+        <div className="hero-capsule-wrap">
+          <div className="liquid-glass hero-capsule">
+            <div className="hero-capsule-meta">
+              <canvas ref={miniWaveRef} className="hero-mini-wave" aria-hidden="true" />
+              <div className="hero-capsule-text">
+                <span className="hero-capsule-title">{activeRelease.kind}</span>
+                <span className="hero-capsule-sub">
+                  {formatTimecode(currentTime)} / {formatTimecode(activeRelease.audio.durationSec)} ·{" "}
+                  {activeRelease.audio.musicalKey}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="btn-white-pill hero-play-cta"
+              onClick={onTogglePlay}
+            >
+              {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+              <span>{isPlaying ? "Pause Stems" : "Play Stems"}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="hero-circle-row" aria-label="Quick studio actions">
+        <button
+          type="button"
+          className={`liquid-glass-circle circle-action-btn ${cinemaOpen ? "is-active" : ""}`}
+          onClick={onOpenCinema}
+          aria-pressed={cinemaOpen}
+          aria-label="Toggle Cinema Screen"
+          title="Cinema Screen"
+        >
+          <Film size={20} />
+        </button>
+
+        <button
+          type="button"
+          className={`liquid-glass-circle circle-action-btn ${reviewOpen ? "is-active" : ""}`}
+          onClick={onOpenReview}
+          aria-pressed={reviewOpen}
+          aria-label={
+            openPinCount > 0 ? `Toggle Team Review (${openPinCount} open)` : "Toggle Team Review"
+          }
+          title="Team Review (R)"
+        >
+          <MessageSquareText size={20} />
+          {openPinCount > 0 && (
+            <span className="circle-action-badge" aria-hidden="true">
+              {openPinCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          className="liquid-glass-circle circle-action-btn"
+          onClick={onShareRelease}
+          aria-label="Copy shareable release link"
+          title="Copy Smart Link"
+        >
+          <Share2 size={20} />
+        </button>
+      </div>
+    </section>
+  );
+}

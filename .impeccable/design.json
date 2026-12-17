@@ -1,0 +1,455 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-17T08:40:00Z",
+  "title": "Design System: The Moon Devs · Release Room",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Pure Moonlight Ink & Solid CTA Fill",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#1a1a1a",
+          "#333333",
+          "#4d4d4d",
+          "#666666",
+          "#8c8c8c",
+          "#b3b3b3",
+          "#d9d9d9",
+          "#ffffff"
+        ]
+      },
+      "void-canvas": {
+        "role": "neutral",
+        "displayName": "Void Canvas",
+        "canonical": "#000000",
+        "tonalRamp": [
+          "#000000",
+          "#121212",
+          "#242424",
+          "#3b3b3b",
+          "#595959",
+          "#808080",
+          "#b3b3b3",
+          "#e6e6e6"
+        ]
+      },
+      "stage-well": {
+        "role": "neutral",
+        "displayName": "Stage Well",
+        "canonical": "#080808",
+        "tonalRamp": [
+          "#080808",
+          "#161616",
+          "#262626",
+          "#3d3d3d",
+          "#5c5c5c",
+          "#828282",
+          "#b5b5b5",
+          "#e8e8e8"
+        ]
+      },
+      "cover-well": {
+        "role": "neutral",
+        "displayName": "Cover Well",
+        "canonical": "#0a0a0a",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#1a1a1a",
+          "#2b2b2b",
+          "#424242",
+          "#616161",
+          "#878787",
+          "#b8b8b8",
+          "#ebebeb"
+        ]
+      },
+      "ink-bright": {
+        "role": "neutral",
+        "displayName": "Bright Ink",
+        "canonical": "rgba(255, 255, 255, 0.88)",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#383838",
+          "#525252",
+          "#707070",
+          "#949494",
+          "#b8b8b8",
+          "#dbdbdb",
+          "#f5f5f5"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "rgba(255, 255, 255, 0.72)",
+        "tonalRamp": [
+          "#1c1c1c",
+          "#333333",
+          "#4a4a4a",
+          "#666666",
+          "#858585",
+          "#a8a8a8",
+          "#cccccc",
+          "#ededed"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "rgba(255, 255, 255, 0.56)",
+        "tonalRamp": [
+          "#171717",
+          "#2b2b2b",
+          "#404040",
+          "#595959",
+          "#757575",
+          "#949494",
+          "#b8b8b8",
+          "#dedede"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline Divider",
+        "canonical": "rgba(255, 255, 255, 0.14)",
+        "tonalRamp": [
+          "#0d0d0d",
+          "#171717",
+          "#242424",
+          "#363636",
+          "#4d4d4d",
+          "#6b6b6b",
+          "#949494",
+          "#c7c7c7"
+        ]
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Strong Hairline",
+        "canonical": "rgba(255, 255, 255, 0.34)",
+        "tonalRamp": [
+          "#141414",
+          "#242424",
+          "#363636",
+          "#4d4d4d",
+          "#696969",
+          "#8a8a8a",
+          "#b0b0b0",
+          "#dbdbdb"
+        ]
+      },
+      "glass-tint": {
+        "role": "neutral",
+        "displayName": "Liquid Glass Tint",
+        "canonical": "rgba(0, 0, 0, 0.10)",
+        "tonalRamp": [
+          "#050505",
+          "#121212",
+          "#212121",
+          "#363636",
+          "#525252",
+          "#757575",
+          "#a3a3a3",
+          "#d9d9d9"
+        ]
+      },
+      "glass-capsule": {
+        "role": "neutral",
+        "displayName": "Hero Capsule Tint",
+        "canonical": "rgba(0, 0, 0, 0.26)",
+        "tonalRamp": [
+          "#050505",
+          "#141414",
+          "#242424",
+          "#383838",
+          "#545454",
+          "#787878",
+          "#a6a6a6",
+          "#dcdcdc"
+        ]
+      },
+      "glass-overlay": {
+        "role": "neutral",
+        "displayName": "Overlay Glass",
+        "canonical": "rgba(8, 8, 8, 0.84)",
+        "tonalRamp": [
+          "#080808",
+          "#171717",
+          "#292929",
+          "#404040",
+          "#5e5e5e",
+          "#828282",
+          "#b0b0b0",
+          "#e3e3e3"
+        ]
+      },
+      "glass-hover": {
+        "role": "neutral",
+        "displayName": "Glass Hover Fill",
+        "canonical": "rgba(255, 255, 255, 0.08)",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#171717",
+          "#262626",
+          "#3b3b3b",
+          "#545454",
+          "#757575",
+          "#9e9e9e",
+          "#d1d1d1"
+        ]
+      },
+      "input-fill": {
+        "role": "neutral",
+        "displayName": "Input Fill",
+        "canonical": "rgba(255, 255, 255, 0.05)",
+        "tonalRamp": [
+          "#080808",
+          "#141414",
+          "#212121",
+          "#333333",
+          "#4a4a4a",
+          "#696969",
+          "#8f8f8f",
+          "#c2c2c2"
+        ]
+      },
+      "pin-resolved": {
+        "role": "neutral",
+        "displayName": "Resolved Pin Fill",
+        "canonical": "#444444",
+        "tonalRamp": [
+          "#171717",
+          "#262626",
+          "#363636",
+          "#444444",
+          "#636363",
+          "#878787",
+          "#b3b3b3",
+          "#e3e3e3"
+        ]
+      },
+      "backdrop-scrim": {
+        "role": "neutral",
+        "displayName": "Modal Scrim",
+        "canonical": "rgba(0, 0, 0, 0.68)",
+        "tonalRamp": [
+          "#000000",
+          "#121212",
+          "#212121",
+          "#363636",
+          "#525252",
+          "#757575",
+          "#a3a3a3",
+          "#d9d9d9"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display (Instrument Serif)",
+        "purpose": "Hero premiere h1 headline only, with optional single-word italic flourish."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Workspace section headings (Team Review, Credits & Craft, Listen & Watch, Studio Catalog) and drawer/modal titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Studio brand wordmark and clickable release card titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Release loglines, synced scene cues, and review pin commentary."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Navigation links, solid/glass pill buttons, metadata tags, and tabular-nums telemetry."
+      }
+    },
+    "shadows": [
+      {
+        "name": "glass-inset-highlight",
+        "value": "inset 0 1px 1px rgba(255, 255, 255, 0.1)",
+        "purpose": "Top-edge internal specular highlight on .liquid-glass and .liquid-glass-circle containers."
+      },
+      {
+        "name": "glass-overlay-highlight",
+        "value": "inset 0 1px 1px rgba(255, 255, 255, 0.12)",
+        "purpose": "Slightly brighter internal specular highlight on .liquid-glass-overlay drawers, modals, and popovers."
+      },
+      {
+        "name": "hero-headline-aura",
+        "value": "0 0 72px rgba(0, 0, 0, 0.72), 0 4px 28px rgba(0, 0, 0, 0.56)",
+        "purpose": "Multi-layered soft black text-shadow aura keeping the Instrument Serif headline legible over bright video frames."
+      },
+      {
+        "name": "hero-subline-aura",
+        "value": "0 0 34px rgba(0, 0, 0, 0.78), 0 2px 14px rgba(0, 0, 0, 0.68)",
+        "purpose": "Tighter soft black text-shadow aura under the hero subtitle over ambient video."
+      },
+      {
+        "name": "hud-text-aura",
+        "value": "0 1px 10px rgba(0, 0, 0, 0.72)",
+        "purpose": "Subtle contrast shadow behind capsule metadata and cinema HUD captions."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-spring-pill",
+        "value": "transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease",
+        "purpose": "Hover scale (1.03) on primary solid white pill buttons."
+      },
+      {
+        "name": "ease-vinyl-slide",
+        "value": "transform 0.7s cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Vinyl disc slide-out behind the square release sleeve when playback begins."
+      },
+      {
+        "name": "vinyl-spin",
+        "value": "slowSpin 14s linear infinite",
+        "purpose": "Continuous rotation on the vinyl disc during active stem playback."
+      },
+      {
+        "name": "ease-surface-hover",
+        "value": "background-color 0.2s ease, color 0.2s ease",
+        "purpose": "Hover veil and ink brightening across glass pills, circle triggers, nav links, and catalog cards."
+      },
+      {
+        "name": "ambient-video-rate",
+        "value": "0.5x playbackRate",
+        "purpose": "Calm half-speed ambient playback rate enforced on the hero looping cinema backdrop."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "tablet",
+        "value": "920px"
+      },
+      {
+        "name": "mobile",
+        "value": "760px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Pill Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast solid white pill CTA used for Press Kit, Play Stems, and Save actions.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><polygon points=\"6 3 20 12 6 21 6 3\"/></svg><span>Play Stems</span></button>",
+      "css": ".ds-btn-primary { border: none; background: #ffffff; color: #000000; border-radius: 9999px; padding: 9px 20px; font-family: system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; font-size: 0.875rem; font-weight: 500; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px; transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease; } .ds-btn-primary:hover { transform: scale(1.03); } .ds-btn-primary:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.9); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }"
+    },
+    {
+      "name": "Liquid Glass Pill Button",
+      "kind": "button",
+      "refersTo": "button-glass",
+      "description": "Translucent liquid-glass pill button with masked 1.4px gradient rim and solid white active inversion.",
+      "html": "<button type=\"button\" class=\"ds-btn-glass\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z\"/><path d=\"m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65\"/><path d=\"m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65\"/></svg><span>Inspect AI Stack</span></button>",
+      "css": ".ds-btn-glass { position: relative; overflow: hidden; border: none; background: rgba(0, 0, 0, 0.10); background-blend-mode: luminosity; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1); border-radius: 9999px; padding: 8px 16px; font-family: system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; font-size: 0.84rem; font-weight: 500; color: rgba(255, 255, 255, 0.88); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; transition: background-color 0.2s ease, color 0.2s ease; } .ds-btn-glass::before { content: \"\"; position: absolute; inset: 0; border-radius: inherit; padding: 1.4px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.15) 20%, rgba(255, 255, 255, 0) 40%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.15) 80%, rgba(255, 255, 255, 0.45) 100%); -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; } .ds-btn-glass:hover { background: rgba(255, 255, 255, 0.08); color: #ffffff; } .ds-btn-glass:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.9); outline-offset: 2px; } .ds-btn-glass.is-active { background: #ffffff; color: #000000; }"
+    },
+    {
+      "name": "Liquid Glass Circle Action",
+      "kind": "button",
+      "refersTo": "button-circle-action",
+      "description": "56px bottom-hero quick-action circle with continuous gradient rim and optional top-right count badge.",
+      "html": "<button type=\"button\" class=\"ds-circle-btn\" aria-label=\"Toggle Team Review (2 open)\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"/><path d=\"M13 8H7\"/><path d=\"M17 12H7\"/></svg><span class=\"ds-circle-badge\" aria-hidden=\"true\">2</span></button>",
+      "css": ".ds-circle-btn { position: relative; width: 56px; height: 56px; border-radius: 9999px; border: none; background: transparent; background-blend-mode: luminosity; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1); display: inline-flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, 0.88); cursor: pointer; overflow: visible; transition: color 0.2s ease, background-color 0.2s ease; } .ds-circle-btn::before { content: \"\"; position: absolute; inset: 0; border-radius: inherit; padding: 1.4px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.22) 30%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0.22) 70%, rgba(255, 255, 255, 0.45) 100%); -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; } .ds-circle-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.06); } .ds-circle-btn:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.9); outline-offset: 2px; } .ds-circle-badge { position: absolute; top: -2px; right: -2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9999px; background: #ffffff; color: #000000; font-size: 0.68rem; font-weight: 600; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; justify-content: center; }"
+    },
+    {
+      "name": "Floating Pill Navbar",
+      "kind": "nav",
+      "refersTo": "nav-pill",
+      "description": "Centered floating liquid-glass pill navigation bar housing studio mark, mode links, release switcher, and Press Kit CTA.",
+      "html": "<nav class=\"ds-nav-pill\" aria-label=\"Primary studio navigation\"><div class=\"ds-nav-left\"><span class=\"ds-brand-mark\"><svg viewBox=\"0 0 24 24\" fill=\"none\" width=\"20\" height=\"20\" aria-hidden=\"true\"><path d=\"M4.21 16.5 A9 9 0 0 1 16.5 4.21\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/><path d=\"M16.5 4.21 A9 9 0 0 1 19.79 16.5\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-dasharray=\"2.4 2.3\"/><path d=\"M19.79 16.5 A9 9 0 0 1 4.21 16.5\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-dasharray=\"0.01 4.7\"/><circle cx=\"12\" cy=\"12\" r=\"2.5\" fill=\"currentColor\"/></svg><span>The Moon Devs</span></span><div class=\"ds-nav-links\"><button type=\"button\" class=\"ds-nav-link is-active\">Premiere</button><button type=\"button\" class=\"ds-nav-link\">Team Review <span class=\"ds-nav-count\">2</span></button><button type=\"button\" class=\"ds-nav-link\">Catalog</button></div></div><div class=\"ds-nav-right\"><button type=\"button\" class=\"ds-nav-text\">Drop Builder</button><button type=\"button\" class=\"ds-nav-cta\">Press Kit</button></div></nav>",
+      "css": ".ds-nav-pill { position: relative; overflow: hidden; max-width: 1080px; border-radius: 9999px; padding: 6px 6px 6px 22px; background: rgba(0, 0, 0, 0.10); background-blend-mode: luminosity; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1); display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #ffffff; font-family: system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; } .ds-nav-pill::before { content: \"\"; position: absolute; inset: 0; border-radius: inherit; padding: 1.4px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.15) 20%, rgba(255, 255, 255, 0) 40%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.15) 80%, rgba(255, 255, 255, 0.45) 100%); -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; } .ds-nav-left, .ds-nav-right, .ds-nav-links { display: flex; align-items: center; gap: 14px; } .ds-brand-mark { display: inline-flex; align-items: center; gap: 8px; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.02em; } .ds-nav-link { border: none; background: none; padding: 4px 0; font-size: 0.875rem; font-weight: 500; color: rgba(255, 255, 255, 0.8); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: color 0.2s ease; } .ds-nav-link:hover, .ds-nav-link.is-active { color: #ffffff; } .ds-nav-count { font-size: 0.72rem; font-variant-numeric: tabular-nums; padding: 1px 7px; border-radius: 9999px; background: rgba(255, 255, 255, 0.16); color: #ffffff; } .ds-nav-text { border: none; background: transparent; padding: 8px 10px; font-size: 0.875rem; font-weight: 500; color: rgba(255, 255, 255, 0.88); cursor: pointer; } .ds-nav-text:hover { color: #ffffff; } .ds-nav-cta { border: none; background: #ffffff; color: #000000; border-radius: 9999px; padding: 9px 20px; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1); } .ds-nav-cta:hover { transform: scale(1.03); }"
+    },
+    {
+      "name": "Hero Audio Transport Capsule",
+      "kind": "custom",
+      "refersTo": "capsule-transport",
+      "description": "Smoked liquid-glass hero audio capsule combining live waveform bars, tabular timecode, and Play Stems button.",
+      "html": "<div class=\"ds-capsule\"><div class=\"ds-capsule-meta\"><div class=\"ds-mini-wave\" aria-hidden=\"true\"><span class=\"is-on\" style=\"height:10px\"></span><span class=\"is-on\" style=\"height:16px\"></span><span class=\"is-on\" style=\"height:20px\"></span><span style=\"height:12px\"></span><span style=\"height:18px\"></span><span style=\"height:9px\"></span></div><div class=\"ds-capsule-text\"><span class=\"ds-capsule-title\">Short Film + OST</span><span class=\"ds-capsule-sub\">00:42 / 02:48 · F#m9</span></div></div><button type=\"button\" class=\"ds-capsule-play\">Play Stems</button></div>",
+      "css": ".ds-capsule { position: relative; overflow: hidden; max-width: 576px; border-radius: 9999px; padding: 6px 6px 6px 22px; display: flex; align-items: center; gap: 14px; background: rgba(0, 0, 0, 0.26); background-blend-mode: luminosity; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1); font-family: system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; } .ds-capsule::before { content: \"\"; position: absolute; inset: 0; border-radius: inherit; padding: 1.4px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.15) 20%, rgba(255, 255, 255, 0) 40%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.15) 80%, rgba(255, 255, 255, 0.45) 100%); -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; } .ds-capsule-meta { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; } .ds-mini-wave { display: flex; align-items: center; gap: 2px; height: 24px; } .ds-mini-wave span { width: 3px; border-radius: 9999px; background: rgba(255, 255, 255, 0.36); } .ds-mini-wave span.is-on { background: rgba(255, 255, 255, 0.96); } .ds-capsule-text { display: flex; flex-direction: column; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.72); } .ds-capsule-title { font-size: 0.84rem; font-weight: 500; color: #ffffff; } .ds-capsule-sub { font-size: 0.76rem; color: rgba(255, 255, 255, 0.86); font-variant-numeric: tabular-nums; } .ds-capsule-play { border: none; background: #ffffff; color: #000000; border-radius: 9999px; padding: 12px 24px; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1); } .ds-capsule-play:hover { transform: scale(1.03); }"
+    },
+    {
+      "name": "Segmented Mode Strip",
+      "kind": "chip",
+      "refersTo": "chip-segmented",
+      "description": "Liquid-glass pill strip switching stage views (Listen + Stems vs Cinema Screen) or review pin filters.",
+      "html": "<div class=\"ds-seg-strip\" role=\"tablist\"><button type=\"button\" class=\"ds-seg-btn is-active\" role=\"tab\" aria-selected=\"true\">Listen + Stems</button><button type=\"button\" class=\"ds-seg-btn\" role=\"tab\" aria-selected=\"false\">Cinema Screen</button></div>",
+      "css": ".ds-seg-strip { position: relative; overflow: hidden; display: inline-flex; align-items: center; border-radius: 9999px; padding: 3px; gap: 2px; background: rgba(0, 0, 0, 0.10); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1); } .ds-seg-strip::before { content: \"\"; position: absolute; inset: 0; border-radius: inherit; padding: 1.4px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.15) 20%, rgba(255, 255, 255, 0) 40%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.15) 80%, rgba(255, 255, 255, 0.45) 100%); -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; } .ds-seg-btn { border: none; background: transparent; padding: 6px 14px; border-radius: 9999px; font-family: system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; font-size: 0.8rem; font-weight: 500; color: rgba(255, 255, 255, 0.68); cursor: pointer; transition: background-color 0.2s ease, color 0.2s ease; } .ds-seg-btn:hover { color: #ffffff; } .ds-seg-btn.is-active { background: #ffffff; color: #000000; }"
+    },
+    {
+      "name": "Pill Input Field",
+      "kind": "input",
+      "refersTo": "input-pill",
+      "description": "Full-pill translucent form input with strong-hairline stroke transitioning to pure white on focus.",
+      "html": "<input type=\"text\" class=\"ds-input-pill\" placeholder=\"What needs adjusting at this moment?\" aria-label=\"Review note\" />",
+      "css": ".ds-input-pill { border: 1px solid rgba(255, 255, 255, 0.34); background: rgba(255, 255, 255, 0.05); color: #ffffff; font-family: system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; font-size: 0.86rem; border-radius: 9999px; padding: 8px 14px; caret-color: #ffffff; transition: border-color 0.2s ease; } .ds-input-pill::placeholder { color: rgba(255, 255, 255, 0.56); } .ds-input-pill:focus { border-color: #ffffff; outline: none; }"
+    },
+    {
+      "name": "Liquid Glass Workspace Panel",
+      "kind": "card",
+      "refersTo": "card-glass-panel",
+      "description": "16px-radius translucent studio container with masked gradient rim and 22px internal padding.",
+      "html": "<section class=\"ds-glass-panel\"><div class=\"ds-panel-head\"><h2 class=\"ds-section-heading\">Credits &amp; Craft</h2><span class=\"ds-meta-tag\">TMD-004</span></div><div class=\"ds-credit-row\"><span class=\"ds-credit-role\">Original Score &amp; Stems</span><span class=\"ds-credit-name\">Aarav Sen</span></div></section>",
+      "css": ".ds-glass-panel { position: relative; overflow: hidden; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 18px; background: rgba(0, 0, 0, 0.10); background-blend-mode: luminosity; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1); color: #ffffff; font-family: system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; } .ds-glass-panel::before { content: \"\"; position: absolute; inset: 0; border-radius: inherit; padding: 1.4px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.15) 20%, rgba(255, 255, 255, 0) 40%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.15) 80%, rgba(255, 255, 255, 0.45) 100%); -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; } .ds-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .ds-section-heading { margin: 0; font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; } .ds-meta-tag { font-size: 0.78rem; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.56); } .ds-credit-row { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.14); font-size: 0.92rem; } .ds-credit-role { color: rgba(255, 255, 255, 0.72); } .ds-credit-name { font-weight: 600; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Nocturnal Screening Room in Liquid Glass",
+    "overview": "The Release Room is a strict achromatic glass interface laid over moving cinema. Every structural surface, control pill, and studio panel stays strictly black, white, and translucent neutral so that color enters the frame exclusively through the ambient `0.5x` background video, release cover sleeves, and embedded cinema screenings.\n\nAbove the fold, the page behaves as an unobstructed premiere stage: a single floating pill navigation bar, an editorial `Instrument Serif` headline with an italic flourish, a translucent audio transport capsule, and four circular quick-action buttons. Below the `44px` bottom feather gradient, the workspace opens onto a pure black canvas (`#000000`) housing the dual audio/video stage, 3-stem mixer, frame-accurate review pins, AI provenance ledger, catalog shelf, slide-over Drop Builder, and Press Kit generator.\n\nWarm-paper brochure cards, colored accent pills, and outer surface drop shadows are rejected in favor of blurred glass planes, vertical gradient rim borders, and soft dark text-shadow auras.",
+    "keyCharacteristics": [
+      "Strict Achromatic Chrome: Zero hue in navigation, buttons, sliders, review pins, or status pills; visual warmth belongs solely to the film loop and release artwork.",
+      "Liquid-Glass Rim Architecture: Translucent surfaces rely on backdrop-filter: blur(8px) (and 18px on overlays), background-blend-mode: luminosity, a masked 1.4px vertical white gradient rim, and a 1px top inset specular line rather than outer drop shadows.",
+      "Editorial Serif vs. Tabular Sans: Self-hosted Instrument Serif (regular and italic) appears strictly on the hero display headline, paired with system sans-serif UI labels and tabular-nums timecodes and catalog metadata.",
+      "Full-Pill Control Geometry: Primary CTAs, glass action buttons, navigation bars, transport capsules, form inputs, and playback scrubbers resolve to 9999px pill silhouettes, while workspace panels and artwork cards hold a crisp 16px radius."
+    ],
+    "rules": [
+      {
+        "name": "The Zero-Chroma Chrome Rule",
+        "body": "UI chrome uses exclusively `#000000`, `#ffffff`, and neutral alpha stops. Note: `ACCENT_PRESETS` in `src/data/releases.ts` (terracotta, amber, sage, berry) is legacy data retained on release records and is intentionally unused anywhere in the rendered UI chrome.",
+        "section": "colors"
+      },
+      {
+        "name": "The Inverted Selection Rule",
+        "body": "Active, current, and resolved selection states invert directly to a `#ffffff` fill with `#000000` ink rather than introducing a secondary highlight color.",
+        "section": "colors"
+      },
+      {
+        "name": "The Display-Only Serif Rule",
+        "body": "`Instrument Serif` is reserved exclusively for the hero `<h1>` headline; never apply it to section headings, navigation items, buttons, or cards.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Telemetry Rule",
+        "body": "Every timecode, BPM stamp, percentage readout, frame number, and pin timestamp uses `tabular-nums` so live playback counters never jitter horizontally.",
+        "section": "typography"
+      },
+      {
+        "name": "The Zero-Drop-Shadow Rule",
+        "body": "Never add `box-shadow` elevation halos under cards, pills, or modals; rely on `backdrop-filter` blur, masked `1.4px` gradient rims, and `inset 0 1px 1px` edge highlights.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Video Halo Rule",
+        "body": "Floating typography directly over the `0.5x` video must carry multi-layered soft black `text-shadow` auras so white glyphs hold contrast without dimming the background video.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do enforce strict monochrome chrome (`#000000`, `#ffffff`, and translucent neutral whites) so all color emanates solely from the `0.5x` ambient video, cover art, and cinema playback.",
+      "Do use `Instrument Serif` (regular and italic `400`) exclusively on the hero `<h1>` headline, and keep all UI labels, controls, and `tabular-nums` timecodes in the clean sans-serif stack.",
+      "Do apply the masked `1.4px` gradient rim (`::before`), `inset 0 1px 1px rgba(255, 255, 255, 0.1)` highlight, and `backdrop-filter: blur(8px)` (`18px` for overlays) on liquid-glass surfaces instead of outer drop shadows.",
+      "Do preserve `prefers-reduced-motion: reduce` fallbacks (`0.01ms` animation/transition duration and `scroll-behavior: auto`) across all motion states."
+    ],
+    "donts": [
+      "Don't surface or wire legacy `ACCENT_PRESETS` (`terracotta`, `amber`, `sage`, `berry`) from `src/data/releases.ts` into UI chrome, buttons, badges, or focus rings.",
+      "Don't add outer `box-shadow` drop shadows to glass cards, floating bars, or modal overlays, or wrap hero headline text in opaque dark boxes instead of soft multi-layered `text-shadow` auras.",
+      "Don't apply `Instrument Serif` to section headings, navigation links, stem chips, or form controls.",
+      "Don't break the `9999px` pill silhouette on buttons, inputs, and transport capsules or add sharp `0px` rectangular corners to workspace panels (`16px` radius)."
+    ]
+  }
+}
