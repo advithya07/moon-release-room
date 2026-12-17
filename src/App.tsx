@@ -150,6 +150,23 @@ export function App() {
     }
   }, []);
 
+  const [rimPulses, setRimPulses] = useState<Record<PanelId, number>>({
+    cinema: 0,
+    review: 0,
+    credits: 0,
+    catalog: 0,
+  });
+  const rimPulseSeqRef = useRef(0);
+
+  const triggerRimGlow = useCallback((name: PanelId) => {
+    const seq = ++rimPulseSeqRef.current;
+    setRimPulses((prev) => ({ ...prev, [name]: seq }));
+  }, []);
+
+  const clearRimGlow = useCallback((name: PanelId, seq: number) => {
+    setRimPulses((prev) => (prev[name] === seq ? { ...prev, [name]: 0 } : prev));
+  }, []);
+
   const focusPanel = useCallback((name: PanelId) => {
     setPanelOrder((order) =>
       order[order.length - 1] === name ? order : [...order.filter((p) => p !== name), name]
@@ -170,11 +187,24 @@ export function App() {
     [focusPanel, blurFocusedInsideWorkspace]
   );
 
+  const handlePanelTabClick = useCallback(
+    (name: PanelId) => {
+      if (openPanels.includes(name)) {
+        focusPanel(name);
+        triggerRimGlow(name);
+        return;
+      }
+      showPanel(name);
+    },
+    [openPanels, focusPanel, triggerRimGlow, showPanel]
+  );
+
   const togglePanel = useCallback(
     (name: PanelId) => {
       setOpenPanels((open) => {
         if (open.includes(name)) {
           blurFocusedInsideWorkspace(name);
+          setRimPulses((prev) => (prev[name] ? { ...prev, [name]: 0 } : prev));
           return open.filter((p) => p !== name);
         }
         focusPanel(name);
@@ -191,6 +221,7 @@ export function App() {
   const closePanel = useCallback(
     (name: PanelId) => {
       blurFocusedInsideWorkspace(name);
+      setRimPulses((prev) => (prev[name] ? { ...prev, [name]: 0 } : prev));
       setOpenPanels((open) => open.filter((p) => p !== name));
     },
     [blurFocusedInsideWorkspace]
@@ -198,6 +229,7 @@ export function App() {
 
   const closePanels = useCallback(() => {
     blurFocusedInsideWorkspace();
+    setRimPulses({ cinema: 0, review: 0, credits: 0, catalog: 0 });
     setOpenPanels([]);
   }, [blurFocusedInsideWorkspace]);
 
@@ -720,9 +752,17 @@ export function App() {
           <PanelTabs
             current="cinema"
             openPanels={openPanels}
-            onOpen={showPanel}
+            onOpen={handlePanelTabClick}
             onCloseSelf={() => closePanel("cinema")}
           />
+          {rimPulses.cinema > 0 && (
+            <span
+              key={rimPulses.cinema}
+              className="workspace-rim-glow"
+              aria-hidden="true"
+              onAnimationEnd={() => clearRimGlow("cinema", rimPulses.cinema)}
+            />
+          )}
           <div className="workspace-card-body">
             <HeroStage
               release={activeRelease}
@@ -764,9 +804,17 @@ export function App() {
           <PanelTabs
             current="review"
             openPanels={openPanels}
-            onOpen={showPanel}
+            onOpen={handlePanelTabClick}
             onCloseSelf={() => closePanel("review")}
           />
+          {rimPulses.review > 0 && (
+            <span
+              key={rimPulses.review}
+              className="workspace-rim-glow"
+              aria-hidden="true"
+              onAnimationEnd={() => clearRimGlow("review", rimPulses.review)}
+            />
+          )}
           <div className="workspace-card-body">
             <ReviewPanel
               release={activeRelease}
@@ -819,9 +867,17 @@ export function App() {
           <PanelTabs
             current="credits"
             openPanels={openPanels}
-            onOpen={showPanel}
+            onOpen={handlePanelTabClick}
             onCloseSelf={() => closePanel("credits")}
           />
+          {rimPulses.credits > 0 && (
+            <span
+              key={rimPulses.credits}
+              className="workspace-rim-glow"
+              aria-hidden="true"
+              onAnimationEnd={() => clearRimGlow("credits", rimPulses.credits)}
+            />
+          )}
           <div className="workspace-card-body">
             <CreditsAndLinks
               release={activeRelease}
@@ -843,9 +899,17 @@ export function App() {
           <PanelTabs
             current="catalog"
             openPanels={openPanels}
-            onOpen={showPanel}
+            onOpen={handlePanelTabClick}
             onCloseSelf={() => closePanel("catalog")}
           />
+          {rimPulses.catalog > 0 && (
+            <span
+              key={rimPulses.catalog}
+              className="workspace-rim-glow"
+              aria-hidden="true"
+              onAnimationEnd={() => clearRimGlow("catalog", rimPulses.catalog)}
+            />
+          )}
           <div className="workspace-card-body">
             <StudioShelf
               releases={releases}

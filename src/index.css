@@ -739,6 +739,51 @@ button {
     visibility 0s linear 0s;
 }
 
+.workspace-rim-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 6;
+  border: 1.5px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    inset 0 0 22px rgba(255, 255, 255, 0.24),
+    inset 0 0 5px rgba(255, 255, 255, 0.56);
+  opacity: 0;
+  will-change: opacity;
+  animation: panelRimDoubleGlow 780ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes panelRimDoubleGlow {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  38% {
+    opacity: 0.1;
+  }
+  58% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes panelRimReducedGlow {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 .card-cinema {
   top: 86px;
   left: 0;
@@ -809,6 +854,11 @@ button {
 .panel-tab-btn:hover {
   border-color: rgba(255, 255, 255, 0.44);
   color: #ffffff;
+}
+
+.panel-tab-btn:active {
+  transform: scale(0.96);
+  transition-duration: 0.1s;
 }
 
 .panel-tab-btn.is-open {
@@ -2467,6 +2517,7 @@ button:focus-visible {
   .nav-link-btn:active,
   .nav-text-btn:active,
   .brand-mark:active,
+  .panel-tab-btn:active,
   .stem-toggle-btn:active,
   .stem-solo-tag:active,
   .cue-pill:active,
@@ -2487,6 +2538,10 @@ button:focus-visible {
   .toast-pill {
     transition-duration: 0.12s !important;
     transition-timing-function: ease !important;
+  }
+
+  .workspace-rim-glow {
+    animation: panelRimReducedGlow 520ms ease forwards;
   }
 
   .overlay-backdrop[data-state="entering"] .drawer-panel,
