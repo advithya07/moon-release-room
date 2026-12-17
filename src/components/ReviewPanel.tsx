@@ -71,7 +71,7 @@ export function ReviewPanel({
           </span>
         </div>
 
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <div className="review-actions">
           <div className="liquid-glass segmented-strip" role="group" aria-label="Filter notes">
             {(["All", "Open", "Resolved"] as const).map((tab) => (
               <button

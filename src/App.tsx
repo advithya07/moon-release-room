@@ -159,9 +159,15 @@ export function App() {
   const showPanel = useCallback(
     (name: PanelId) => {
       focusPanel(name);
-      setOpenPanels((open) => (open.includes(name) ? open : [...open, name]));
+      setOpenPanels((open) => {
+        if (window.matchMedia("(max-width: 760px)").matches) {
+          open.filter((p) => p !== name).forEach((p) => blurFocusedInsideWorkspace(p));
+          return open.length === 1 && open[0] === name ? open : [name];
+        }
+        return open.includes(name) ? open : [...open, name];
+      });
     },
-    [focusPanel]
+    [focusPanel, blurFocusedInsideWorkspace]
   );
 
   const togglePanel = useCallback(
@@ -172,6 +178,10 @@ export function App() {
           return open.filter((p) => p !== name);
         }
         focusPanel(name);
+        if (window.matchMedia("(max-width: 760px)").matches) {
+          open.forEach((p) => blurFocusedInsideWorkspace(p));
+          return [name];
+        }
         return [...open, name];
       });
     },
@@ -274,7 +284,7 @@ export function App() {
       if (!target) return;
       if (
         target.closest(
-          ".workspace-card, .hero-nav-wrap, .hero-circle-row, .hero-capsule-wrap, .overlay-backdrop, .modal-center-wrap, .toast-pill"
+          ".workspace-card, .hero-nav-pill, .mobile-release-bar .nav-select-pill, .circle-action-btn, .hero-capsule, .overlay-backdrop, .modal-center-wrap, .toast-pill"
         )
       ) {
         return;

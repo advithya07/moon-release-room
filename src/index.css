@@ -200,9 +200,9 @@ button {
 }
 
 .liquid-glass-overlay {
-  background: rgba(10, 10, 10, 0.94);
-  -webkit-backdrop-filter: blur(32px) saturate(135%);
-  backdrop-filter: blur(32px) saturate(135%);
+  background: rgba(6, 6, 6, 0.97);
+  -webkit-backdrop-filter: blur(36px) saturate(110%);
+  backdrop-filter: blur(36px) saturate(110%);
   border: none;
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.78),
@@ -874,12 +874,22 @@ button {
   .card-catalog {
     left: 12px;
     right: 12px;
-    top: 114px;
-    bottom: 12px;
     width: auto;
     height: auto;
-    max-height: none;
+    max-height: calc(100dvh - 210px - env(safe-area-inset-bottom, 0px));
     border-radius: 20px;
+  }
+
+  .card-cinema,
+  .card-review {
+    top: 112px;
+    bottom: auto;
+  }
+
+  .card-credits,
+  .card-catalog {
+    top: auto;
+    bottom: calc(94px + env(safe-area-inset-bottom, 0px));
   }
 }
 .stage-grid {
@@ -1499,6 +1509,13 @@ button {
 }
 
 /* Team Review */
+.review-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
 .review-form {
   display: grid;
   grid-template-columns: 92px 136px 130px 1fr auto;
@@ -1508,7 +1525,7 @@ button {
 
 .pin-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -1702,7 +1719,7 @@ button {
 /* Studio Catalog Shelf */
 .shelf-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
   gap: 14px;
 }
 
@@ -2110,11 +2127,15 @@ button:focus-visible {
 @container (max-width: 620px) {
   .stage-grid {
     grid-template-columns: 1fr;
-    gap: 22px;
+    gap: 20px;
+  }
+
+  .stage-grid > .glass-panel {
+    order: -1;
   }
 
   .sleeve-frame {
-    width: min(240px, 100%);
+    width: min(192px, 100%);
     margin: 0 auto;
   }
 }
@@ -2126,7 +2147,7 @@ button:focus-visible {
   }
 
   .review-form {
-    grid-template-columns: 88px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 78px minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .review-form input[aria-label="Review note"] {
@@ -2157,7 +2178,16 @@ button:focus-visible {
   }
 
   .review-form {
-    grid-template-columns: 1fr;
+    grid-template-columns: 78px minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .review-form input[aria-label="Review note"] {
+    grid-column: 1 / -1;
+  }
+
+  .review-form button[type="submit"] {
+    grid-column: 1 / -1;
+    justify-self: end;
   }
 
   .stems-row {
@@ -2242,17 +2272,168 @@ button:focus-visible {
   }
 
   .hero-circle-row {
-    padding-bottom: 28px;
+    padding-bottom: max(22px, env(safe-area-inset-bottom, 0px));
     gap: 12px;
   }
 
+  .panel-tabs-bar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .panel-tabs {
+    flex-wrap: nowrap;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .panel-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .panel-tab-btn {
+    padding: 6px 11px;
+    font-size: 0.76rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+    min-height: 32px;
+  }
+
+  .panel-close-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .workspace-card-body {
+    padding: 14px 14px 18px;
+  }
+
+  .workspace-card-body .glass-panel {
+    padding: 0;
+    border: none;
+    background: transparent;
+    border-radius: 0;
+    gap: 14px;
+  }
+
+  .workspace-card-body .stage-grid > .artwork-column {
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    gap: 14px;
+  }
+
+  .workspace-card-body .lower-grid > .glass-panel + .glass-panel {
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+
   .sleeve-frame {
-    width: min(260px, 100%);
+    width: min(176px, 100%);
     margin: 0 auto;
   }
 
   .glass-panel {
     padding: 16px;
+  }
+
+  .seg-btn {
+    padding: 6px 11px;
+    font-size: 0.76rem;
+  }
+
+  .cinema-overlay {
+    padding: 10px 12px;
+  }
+
+  .cinema-hud-top {
+    font-size: 0.64rem;
+    gap: 6px;
+  }
+
+  .cinema-caption {
+    font-size: 0.78rem;
+    line-height: 1.35;
+  }
+
+  .cinema-cue-tag {
+    font-size: 0.66rem;
+  }
+
+  .play-circle-white {
+    width: 42px;
+    height: 42px;
+  }
+
+  .scrubber-wrap {
+    padding: 12px 0;
+  }
+
+  .review-actions {
+    gap: 6px;
+  }
+
+  .review-actions .btn-glass-pill {
+    padding: 7px 11px;
+    font-size: 0.76rem;
+  }
+
+  .review-form {
+    grid-template-columns: 74px minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .review-form button[type="submit"] {
+    width: 100%;
+    justify-self: stretch;
+  }
+
+  .input-pill,
+  .select-pill,
+  .textarea-box {
+    font-size: 16px;
+    padding: 8px 12px;
+  }
+
+  .credit-row {
+    font-size: 0.86rem;
+    gap: 14px;
+  }
+
+  .share-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .share-row .btn-glass-pill {
+    width: 100%;
+    padding: 9px 10px;
+    font-size: 0.78rem;
+  }
+
+  .drawer-panel {
+    border-radius: 0;
+  }
+
+  .drawer-header {
+    padding: 14px 16px;
+  }
+
+  .drawer-body {
+    padding: 16px;
+  }
+
+  .drawer-footer {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .toast-pill {
+    left: 16px;
+    right: 16px;
+    bottom: max(16px, env(safe-area-inset-bottom, 0px));
+    text-align: center;
   }
 
   .form-grid-2,

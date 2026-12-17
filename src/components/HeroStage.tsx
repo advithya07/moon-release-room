@@ -663,11 +663,11 @@ export function HeroStage({
                   </button>
                 </div>
               </div>
-              <div style={{ display: "flex", gap: 8 }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <input
                   type="text"
                   className="input-pill"
-                  style={{ flex: 1 }}
+                  style={{ flex: "1 1 180px", minWidth: 0 }}
                   autoFocus
                   placeholder="What needs adjusting at this moment?"
                   value={pinNote}
