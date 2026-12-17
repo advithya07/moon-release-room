@@ -313,7 +313,10 @@ export function App() {
 
     if (shareParam) {
       void fetchSharedSessionFromDb(shareParam).then((session) => {
-        if (!session) return;
+        if (!session) {
+          notify("That shared studio link was not found or expired.");
+          return;
+        }
         setActiveReleaseId(session.releaseId);
         if (session.mode === "review") {
           setMode("review");
@@ -594,6 +597,22 @@ export function App() {
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (shortcutsOpen) {
+          setShortcutsOpen(false);
+        } else if (pressKitOpen) {
+          setPressKitOpen(false);
+        } else if (builderOpen) {
+          handleSaveRelease(activeRelease);
+          setBuilderOpen(false);
+        } else if (inlinePinOpen) {
+          setInlinePinOpen(false);
+        } else if (openPanels.length > 0) {
+          closePanels();
+        }
+        return;
+      }
+
       const el = e.target as HTMLElement | null;
       const tag = el?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el?.isContentEditable) {
@@ -619,18 +638,6 @@ export function App() {
         setBuilderOpen((o) => !o);
       } else if (e.key === "?") {
         setShortcutsOpen((o) => !o);
-      } else if (e.key === "Escape") {
-        if (shortcutsOpen) {
-          setShortcutsOpen(false);
-        } else if (pressKitOpen) {
-          setPressKitOpen(false);
-        } else if (builderOpen) {
-          setBuilderOpen(false);
-        } else if (inlinePinOpen) {
-          setInlinePinOpen(false);
-        } else if (openPanels.length > 0) {
-          closePanels();
-        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -638,6 +645,8 @@ export function App() {
   }, [
     handleTogglePlay,
     handleSeek,
+    handleSaveRelease,
+    activeRelease,
     currentTime,
     showPanel,
     closePanels,

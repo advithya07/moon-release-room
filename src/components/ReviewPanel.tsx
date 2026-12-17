@@ -127,7 +127,6 @@ export function ReviewPanel({
           min={0}
           max={release.audio.durationSec}
           className="input-pill tabular"
-          style={{ width: 92 }}
           value={Number(draftTimestamp.toFixed(1))}
           onChange={(e) => onDraftTimestampChange(Number(e.target.value) || 0)}
           aria-label="Timestamp in seconds"

@@ -401,7 +401,9 @@ export function DropBuilderDrawer({
   };
 
   const handleRevertAndClose = () => {
-    onRevertPreview(snapshotRef.current);
+    const reverted = structuredClone(snapshotRef.current);
+    setDraft(reverted);
+    onRevertPreview(reverted);
     onClose();
   };
 
@@ -672,7 +674,9 @@ export function DropBuilderDrawer({
                 className="input-pill tabular"
                 value={draft.audio.durationSec}
                 onChange={(e) => {
-                  const sec = Math.max(5, Number(e.target.value) || 60);
+                  const parsed = Number(e.target.value);
+                  if (!Number.isFinite(parsed) || parsed <= 0) return;
+                  const sec = Math.max(5, Math.min(3600, Math.round(parsed)));
                   pushLive({
                     ...draft,
                     runtimeLabel: formatTimecode(sec),

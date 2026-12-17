@@ -90,9 +90,21 @@ export function HeroStage({
   }, []);
 
   useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    // Let YouTube embed provide the soundtrack when active and no custom audio track is attached
+    const yieldAudioToYouTube = youtubeActive && !release.audio.audioUrl;
+    engine.setMuted(yieldAudioToYouTube);
+    return () => {
+      engine.setMuted(false);
+    };
+  }, [youtubeActive, release.audio.audioUrl, engineRef]);
+
+  useEffect(() => {
     if (!youtubeActive) return;
+    sendYouTubeCommand(release.audio.audioUrl ? "mute" : "unMute");
     sendYouTubeCommand(isPlaying ? "playVideo" : "pauseVideo");
-  }, [youtubeActive, isPlaying, sendYouTubeCommand]);
+  }, [youtubeActive, isPlaying, release.audio.audioUrl, sendYouTubeCommand]);
 
   const handleStageSeek = useCallback(
     (sec: number) => {
@@ -465,7 +477,7 @@ export function HeroStage({
             {youtubeId && !forceStoryboard ? (
               <iframe
                 ref={youtubeIframeRef}
-                src={`https://www.youtube.com/embed/${youtubeId}?rel=0&enablejsapi=1&playsinline=1`}
+                src={`https://www.youtube.com/embed/${youtubeId}?rel=0&enablejsapi=1&playsinline=1&origin=${encodeURIComponent(window.location.origin)}`}
                 title={`${release.title} trailer`}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen

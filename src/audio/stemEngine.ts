@@ -33,6 +33,7 @@ export class StudioStemEngine {
 
   private profile: AudioProfile;
   private mix: StemMixState = DEFAULT_STEM_MIX;
+  private muted = false;
   private isPlaying = false;
   private currentTime = 0;
   private lastTickMs = 0;
@@ -74,7 +75,7 @@ export class StudioStemEngine {
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.74;
+      this.masterGain.gain.value = this.muted ? 0 : 0.74;
 
       this.analyser = this.ctx.createAnalyser();
       this.analyser.fftSize = 128;
@@ -145,6 +146,16 @@ export class StudioStemEngine {
   setMix(nextMix: StemMixState): void {
     this.mix = nextMix;
     this.applyMix();
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.ctx && this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.74, this.ctx.currentTime, 0.03);
+    }
+    if (this.audioEl) {
+      this.audioEl.muted = muted;
+    }
   }
 
   private applyMix(): void {

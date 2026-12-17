@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { Film, MessageSquareText, Pause, Play, Share2 } from "lucide-react";
 import type { StudioStemEngine } from "../audio/stemEngine";
 import type { ReleaseItem, StudioMode } from "../types/release";
@@ -49,14 +49,13 @@ export function HeroViewport({
   const currentTimeRef = useRef(currentTime);
   currentTimeRef.current = currentTime;
 
-  const initialIdRef = useRef(activeRelease.id);
-  const [animateHeadline, setAnimateHeadline] = useState(false);
-
-  useEffect(() => {
-    if (activeRelease.id !== initialIdRef.current) {
-      setAnimateHeadline(true);
-    }
-  }, [activeRelease.id]);
+  const prevIdRef = useRef(activeRelease.id);
+  const hasSwitchedRef = useRef(false);
+  if (activeRelease.id !== prevIdRef.current) {
+    prevIdRef.current = activeRelease.id;
+    hasSwitchedRef.current = true;
+  }
+  const animateHeadline = hasSwitchedRef.current;
 
   // Maintain calm 0.5x ambient playback rate
   useEffect(() => {

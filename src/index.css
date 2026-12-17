@@ -138,10 +138,10 @@ button {
    LIQUID GLASS SYSTEM (Monochrome black/white + gradient rim)
    ================================================================ */
 .liquid-glass {
-  background: rgba(0, 0, 0, 0.10);
+  background: rgba(0, 0, 0, 0.14);
   background-blend-mode: luminosity;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   border: none;
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1);
   position: relative;
@@ -171,8 +171,8 @@ button {
 
 .liquid-glass-circle {
   background-blend-mode: luminosity;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   border: none;
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1);
   position: relative;
@@ -200,12 +200,13 @@ button {
 }
 
 .liquid-glass-overlay {
-  background: rgba(8, 8, 8, 0.84);
-  background-blend-mode: luminosity;
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: rgba(10, 10, 10, 0.94);
+  -webkit-backdrop-filter: blur(32px) saturate(135%);
+  backdrop-filter: blur(32px) saturate(135%);
   border: none;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.78),
+    inset 0 1px 1px rgba(255, 255, 255, 0.14);
   position: relative;
   overflow: hidden;
 }
@@ -741,8 +742,8 @@ button {
 .card-cinema {
   top: 86px;
   left: 0;
-  width: min(760px, 50vw);
-  height: min(78dvh, 740px);
+  width: min(860px, 58vw);
+  height: min(78dvh, 720px);
   border-radius: 0 22px 22px 0;
   transform: translate3d(calc(-100% - 24px), 0, 0);
 }
@@ -843,8 +844,8 @@ button {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: none;
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .workspace-card-body .glass-panel::before {
@@ -883,8 +884,8 @@ button {
 }
 .stage-grid {
   display: grid;
-  grid-template-columns: minmax(250px, 0.82fr) minmax(320px, 1.32fr);
-  gap: 36px;
+  grid-template-columns: minmax(210px, 0.72fr) minmax(320px, 1.4fr);
+  gap: 24px;
   align-items: start;
 }
 
@@ -1500,7 +1501,7 @@ button {
 /* Team Review */
 .review-form {
   display: grid;
-  grid-template-columns: auto 136px 130px 1fr auto;
+  grid-template-columns: 92px 136px 130px 1fr auto;
   gap: 8px;
   align-items: center;
 }
@@ -2106,14 +2107,14 @@ button:focus-visible {
 }
 
 /* Container-responsive layouts inside floating workspace cards */
-@container (max-width: 720px) {
+@container (max-width: 620px) {
   .stage-grid {
     grid-template-columns: 1fr;
     gap: 22px;
   }
 
   .sleeve-frame {
-    width: min(260px, 100%);
+    width: min(240px, 100%);
     margin: 0 auto;
   }
 }
