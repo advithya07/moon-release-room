@@ -1,12 +1,17 @@
 import { useEffect, useState } from "react";
-import { Download, X } from "lucide-react";
+import { Check, Copy, Download, FileCode2, FileText, Image as ImageIcon, X } from "lucide-react";
 import { usePresence } from "../hooks/usePresence";
 import type { ReleaseItem } from "../types/release";
 import {
+  DEFAULT_PRESS_KIT_OPTIONS,
+  downloadDataUrl,
   downloadPressKitZip,
   renderPressCards,
   type GeneratedPressCards,
+  type PressCardStamp,
+  type PressKitOptions,
 } from "../utils/pressKit";
+import { copyToClipboard } from "../utils/shareState";
 
 interface PressKitModalProps {
   open: boolean;
@@ -15,24 +20,89 @@ interface PressKitModalProps {
   onNotify: (msg: string) => void;
 }
 
+type AssetTab = "youtube" | "story" | "square" | "press" | "embed" | "json";
+
+const STAMPS: PressCardStamp[] = ["OUT NOW", "PREMIERE", "STUDIO CUT", "OST"];
+
+const ASSET_ITEMS: Array<{
+  id: AssetTab;
+  label: string;
+  filename: string;
+  meta: string;
+  kind: "image" | "text";
+}> = [
+  {
+    id: "youtube",
+    label: "16:9 YouTube",
+    filename: "youtube-thumbnail-16x9.png",
+    meta: "1280 × 720 PNG",
+    kind: "image",
+  },
+  {
+    id: "story",
+    label: "9:16 Story",
+    filename: "social-story-9x16.png",
+    meta: "1080 × 1920 PNG",
+    kind: "image",
+  },
+  {
+    id: "square",
+    label: "1:1 Cover",
+    filename: "cover-square-1080.png",
+    meta: "1080 × 1080 PNG",
+    kind: "image",
+  },
+  {
+    id: "press",
+    label: "Press Sheet",
+    filename: "press-sheet.txt",
+    meta: "Credits & links",
+    kind: "text",
+  },
+  {
+    id: "embed",
+    label: "Embed Card",
+    filename: "embed-card.html",
+    meta: "HTML snippet",
+    kind: "text",
+  },
+  {
+    id: "json",
+    label: "JSON Config",
+    filename: "release-config.json",
+    meta: "Release schema",
+    kind: "text",
+  },
+];
+
 export function PressKitModal({ open, release, onClose, onNotify }: PressKitModalProps) {
   const { mounted, state, onTransitionEnd, onAnimationEnd } = usePresence(open, 280);
   const [cards, setCards] = useState<GeneratedPressCards | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [activeTab, setActiveTab] = useState<AssetTab>("youtube");
+  const [options, setOptions] = useState<PressKitOptions>(DEFAULT_PRESS_KIT_OPTIONS);
+  const [copiedKey, setCopiedKey] = useState<AssetTab | null>(null);
 
   useEffect(() => {
     if (!open) return;
     let active = true;
-    setCards(null);
-    renderPressCards(release).then((res) => {
+    const pageUrl = window.location.href;
+    renderPressCards(release, options, pageUrl).then((res) => {
       if (active) setCards(res);
     });
     return () => {
       active = false;
     };
-  }, [open, release]);
+  }, [open, release, options]);
 
-  const handleDownload = async () => {
+  useEffect(() => {
+    if (!open) {
+      setCards(null);
+      setCopiedKey(null);
+    }
+  }, [open]);
+
+  const handleDownloadZip = async () => {
     if (!cards) return;
     setDownloading(true);
     try {
@@ -44,7 +114,46 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
     }
   };
 
+  const activeItem = ASSET_ITEMS.find((item) => item.id === activeTab) ?? ASSET_ITEMS[0];
+
+  const getActiveImageUrl = (): string | null => {
+    if (!cards) return null;
+    if (activeTab === "youtube") return cards.youtubeDataUrl;
+    if (activeTab === "story") return cards.storyDataUrl;
+    if (activeTab === "square") return cards.squareDataUrl;
+    return null;
+  };
+
+  const getActiveText = (): string => {
+    if (!cards) return "";
+    if (activeTab === "press") return cards.pressSheetText;
+    if (activeTab === "embed") return cards.embedHtml;
+    if (activeTab === "json") return cards.configJson;
+    return "";
+  };
+
+  const handleSingleAction = async () => {
+    if (!cards) return;
+    const imgUrl = getActiveImageUrl();
+    if (imgUrl) {
+      downloadDataUrl(imgUrl, activeItem.filename);
+      onNotify(`Saved ${activeItem.filename}.`);
+      return;
+    }
+    const text = getActiveText();
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopiedKey(activeTab);
+      window.setTimeout(() => setCopiedKey((prev) => (prev === activeTab ? null : prev)), 1800);
+      onNotify(`Copied ${activeItem.filename} to clipboard.`);
+    } else {
+      onNotify("Clipboard unavailable; use the full .zip download.");
+    }
+  };
+
   if (!mounted) return null;
+
+  const activeImageUrl = getActiveImageUrl();
 
   return (
     <div
@@ -57,15 +166,17 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
       onAnimationEnd={onAnimationEnd}
       onClick={onClose}
     >
-      <div className="liquid-glass-overlay modal-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="liquid-glass-overlay modal-card press-modal-card"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="drawer-header">
-          <div>
+          <div style={{ minWidth: 0 }}>
             <h2 className="section-heading" style={{ fontSize: "1.15rem" }}>
-              1-Click Press &amp; Creator Kit
+              Press &amp; Creator Kit
             </h2>
-            <span style={{ fontSize: "0.84rem", color: "var(--fg-soft)" }}>
-              Auto-rendered 16:9 YouTube card, 9:16 social story, square cover, press sheet, and JSON
-              config.
+            <span className="tabular" style={{ fontSize: "0.82rem", color: "var(--fg-soft)" }}>
+              {release.catalogNo} · {release.title} · Ready for YouTube, Stories, DSPs &amp; Press
             </span>
           </div>
           <button
@@ -78,56 +189,182 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
           </button>
         </div>
 
-        <div className="drawer-body">
-          <div className="press-preview-grid">
-            <div>
-              <div className="tabular" style={{ fontSize: "0.75rem", marginBottom: 8, color: "var(--fg-soft)" }}>
-                youtube-thumbnail-16x9.png (1280×720)
+        <div className="drawer-body press-modal-body">
+          <div className="press-workbench">
+            {/* Left Stage: Live Preview */}
+            <div className="press-stage-col">
+              <div className="press-asset-tabs" role="tablist" aria-label="Press kit assets">
+                {ASSET_ITEMS.slice(0, 5).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === item.id}
+                    className={`press-asset-tab ${activeTab === item.id ? "is-active" : ""}`}
+                    onClick={() => setActiveTab(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
               </div>
-              <div className="press-img-box press-img-box--16x9">
-                {cards ? (
-                  <img
-                    src={cards.youtubeDataUrl}
-                    alt="Generated 16:9 YouTube card"
-                    className="fade-in-content"
-                  />
+
+              <div className="press-stage-surface">
+                {!cards ? (
+                  <div className="press-placeholder">Rendering studio kit...</div>
+                ) : activeImageUrl ? (
+                  <div
+                    className={`press-stage-frame press-stage-frame--${activeTab}`}
+                  >
+                    <img
+                      src={activeImageUrl}
+                      alt={`${release.title} ${activeItem.label}`}
+                      className="press-stage-img"
+                    />
+                  </div>
                 ) : (
-                  <div className="press-placeholder">Rendering 16:9 card...</div>
+                  <pre className="press-code-preview">{getActiveText()}</pre>
                 )}
               </div>
-            </div>
-            <div>
-              <div className="tabular" style={{ fontSize: "0.75rem", marginBottom: 8, color: "var(--fg-soft)" }}>
-                social-story-9x16.png (1080×1920)
+
+              <div className="press-stage-bar">
+                <div className="press-stage-meta tabular">
+                  <span style={{ color: "#ffffff", fontWeight: 500 }}>{activeItem.filename}</span>
+                  <span style={{ color: "var(--fg-muted)" }}>· {activeItem.meta}</span>
+                </div>
+                <button
+                  type="button"
+                  className="liquid-glass btn-glass-pill press-single-btn"
+                  disabled={!cards}
+                  onClick={() => void handleSingleAction()}
+                >
+                  {activeItem.kind === "image" ? (
+                    <>
+                      <Download size={13} />
+                      <span>Save PNG</span>
+                    </>
+                  ) : copiedKey === activeTab ? (
+                    <>
+                      <Check size={13} />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={13} />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
               </div>
-              <div className="press-img-box press-img-box--9x16">
-                {cards ? (
-                  <img
-                    src={cards.storyDataUrl}
-                    alt="Generated 9:16 vertical story card"
-                    className="fade-in-content"
-                  />
-                ) : (
-                  <div className="press-placeholder">Rendering 9:16 story...</div>
-                )}
-              </div>
             </div>
+
+            {/* Right Rail: Art Direction & Zip Manifest */}
+            <aside className="press-controls-col" aria-label="Kit styling and contents">
+              <div className="press-control-section">
+                <span className="field-label">Art Direction</span>
+                <div className="liquid-glass segmented-strip press-layout-strip">
+                  <button
+                    type="button"
+                    className={`seg-btn ${options.layout === "bleed" ? "is-active" : ""}`}
+                    aria-pressed={options.layout === "bleed"}
+                    onClick={() => setOptions((prev) => ({ ...prev, layout: "bleed" }))}
+                  >
+                    Cinema Bleed
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-btn ${options.layout === "plate" ? "is-active" : ""}`}
+                    aria-pressed={options.layout === "plate"}
+                    onClick={() => setOptions((prev) => ({ ...prev, layout: "plate" }))}
+                  >
+                    Archival Plate
+                  </button>
+                </div>
+              </div>
+
+              <div className="press-control-section">
+                <span className="field-label">Release Stamp</span>
+                <div className="press-stamp-grid">
+                  {STAMPS.map((stamp) => (
+                    <button
+                      key={stamp}
+                      type="button"
+                      className={`press-stamp-chip ${options.stamp === stamp ? "is-active" : ""}`}
+                      aria-pressed={options.stamp === stamp}
+                      onClick={() => setOptions((prev) => ({ ...prev, stamp }))}
+                    >
+                      {stamp}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="press-control-section">
+                <div className="press-toggle-row">
+                  <span className="field-label">Hairline Border</span>
+                  <button
+                    type="button"
+                    className={`press-stamp-chip ${options.showFrame ? "is-active" : ""}`}
+                    aria-pressed={options.showFrame}
+                    onClick={() => setOptions((prev) => ({ ...prev, showFrame: !prev.showFrame }))}
+                  >
+                    {options.showFrame ? "On" : "Off"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="press-control-section press-manifest-section">
+                <div className="press-toggle-row">
+                  <span className="field-label">Bundle Manifest</span>
+                  <span className="tabular" style={{ fontSize: "0.74rem", color: "var(--fg-muted)" }}>
+                    6 files
+                  </span>
+                </div>
+                <div className="press-manifest-list">
+                  {ASSET_ITEMS.map((item) => {
+                    const isSelected = activeTab === item.id;
+                    const Icon =
+                      item.kind === "image"
+                        ? ImageIcon
+                        : item.id === "press"
+                          ? FileText
+                          : FileCode2;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`press-manifest-row ${isSelected ? "is-active" : ""}`}
+                        onClick={() => setActiveTab(item.id)}
+                      >
+                        <Icon size={13} aria-hidden="true" />
+                        <span className="press-manifest-name">{item.filename}</span>
+                        <span className="press-manifest-meta tabular">{item.meta}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </aside>
           </div>
         </div>
 
-        <div className="drawer-footer">
-          <button type="button" className="liquid-glass btn-glass-pill" onClick={onClose}>
-            Close
-          </button>
-          <button
-            type="button"
-            className="btn-white-pill"
-            disabled={!cards || downloading}
-            onClick={() => void handleDownload()}
-          >
-            <Download size={14} />
-            <span>{downloading ? "Packaging ZIP..." : "Download Press Kit (.zip)"}</span>
-          </button>
+        <div className="drawer-footer press-modal-footer">
+          <span className="tabular press-footer-status">
+            Client-rendered at full resolution · 0 external servers
+          </span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" className="liquid-glass btn-glass-pill" onClick={onClose}>
+              Close
+            </button>
+            <button
+              type="button"
+              className="btn-white-pill"
+              disabled={!cards || downloading}
+              onClick={() => void handleDownloadZip()}
+            >
+              <Download size={14} />
+              <span>{downloading ? "Packaging ZIP..." : "Download Full Kit (.zip)"}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
