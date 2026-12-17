@@ -3,9 +3,9 @@ import { Check, Copy, Download, FileCode2, FileText, Image as ImageIcon, X } fro
 import { usePresence } from "../hooks/usePresence";
 import type { ReleaseItem } from "../types/release";
 import {
-  DEFAULT_PRESS_KIT_OPTIONS,
   downloadDataUrl,
   downloadPressKitZip,
+  getDefaultPressKitOptions,
   renderPressCards,
   type GeneratedPressCards,
   type PressCardStamp,
@@ -22,66 +22,83 @@ interface PressKitModalProps {
 
 type AssetTab = "youtube" | "story" | "square" | "press" | "embed" | "json";
 
-const STAMPS: PressCardStamp[] = ["OUT NOW", "PREMIERE", "STUDIO CUT", "OST"];
+function getStampsForRelease(release: ReleaseItem): PressCardStamp[] {
+  if (release.kind === "Short Film + OST") {
+    return ["PREMIERE", "DIRECTOR'S CUT", "FESTIVAL", "OST"];
+  }
+  if (release.kind === "Episodic Teaser") {
+    return ["PREMIERE", "DIRECTOR'S CUT", "FESTIVAL", "OUT NOW"];
+  }
+  return ["OUT NOW", "PREMIERE", "STUDIO CUT", "OST"];
+}
 
-const ASSET_ITEMS: Array<{
+function getAssetItems(release: ReleaseItem): Array<{
   id: AssetTab;
   label: string;
   filename: string;
   meta: string;
   kind: "image" | "text";
-}> = [
-  {
-    id: "youtube",
-    label: "16:9 YouTube",
-    filename: "youtube-thumbnail-16x9.png",
-    meta: "1280 × 720 PNG",
-    kind: "image",
-  },
-  {
-    id: "story",
-    label: "9:16 Story",
-    filename: "social-story-9x16.png",
-    meta: "1080 × 1920 PNG",
-    kind: "image",
-  },
-  {
-    id: "square",
-    label: "1:1 Cover",
-    filename: "cover-square-1080.png",
-    meta: "1080 × 1080 PNG",
-    kind: "image",
-  },
-  {
-    id: "press",
-    label: "Press Sheet",
-    filename: "press-sheet.txt",
-    meta: "Credits & links",
-    kind: "text",
-  },
-  {
-    id: "embed",
-    label: "Embed Card",
-    filename: "embed-card.html",
-    meta: "HTML snippet",
-    kind: "text",
-  },
-  {
-    id: "json",
-    label: "JSON Config",
-    filename: "release-config.json",
-    meta: "Release schema",
-    kind: "text",
-  },
-];
+}> {
+  const isFilm = release.kind !== "Music Single";
+  return [
+    {
+      id: "youtube",
+      label: isFilm ? "16:9 Title Card" : "16:9 YouTube",
+      filename: "youtube-thumbnail-16x9.png",
+      meta: "1280 × 720 PNG",
+      kind: "image",
+    },
+    {
+      id: "story",
+      label: isFilm ? "9:16 Poster" : "9:16 Story",
+      filename: "social-story-9x16.png",
+      meta: "1080 × 1920 PNG",
+      kind: "image",
+    },
+    {
+      id: "square",
+      label: isFilm ? "1:1 Key Art" : "1:1 Cover",
+      filename: "cover-square-1080.png",
+      meta: "1080 × 1080 PNG",
+      kind: "image",
+    },
+    {
+      id: "press",
+      label: isFilm ? "EPK Sheet" : "Press Sheet",
+      filename: "press-sheet.txt",
+      meta: isFilm ? "Specs, cues & credits" : "Credits & links",
+      kind: "text",
+    },
+    {
+      id: "embed",
+      label: "Embed Card",
+      filename: "embed-card.html",
+      meta: "HTML snippet",
+      kind: "text",
+    },
+    {
+      id: "json",
+      label: "JSON Config",
+      filename: "release-config.json",
+      meta: "Release schema",
+      kind: "text",
+    },
+  ];
+}
 
 export function PressKitModal({ open, release, onClose, onNotify }: PressKitModalProps) {
   const { mounted, state, onTransitionEnd, onAnimationEnd } = usePresence(open, 280);
   const [cards, setCards] = useState<GeneratedPressCards | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [activeTab, setActiveTab] = useState<AssetTab>("youtube");
-  const [options, setOptions] = useState<PressKitOptions>(DEFAULT_PRESS_KIT_OPTIONS);
+  const [options, setOptions] = useState<PressKitOptions>(() =>
+    getDefaultPressKitOptions(release)
+  );
   const [copiedKey, setCopiedKey] = useState<AssetTab | null>(null);
+
+  useEffect(() => {
+    setOptions(getDefaultPressKitOptions(release));
+  }, [release.id, release.kind, release.aspectLabel]);
 
   useEffect(() => {
     if (!open) return;
@@ -99,6 +116,7 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
     if (!open) {
       setCards(null);
       setCopiedKey(null);
+      setActiveTab("youtube");
     }
   }, [open]);
 
@@ -114,7 +132,10 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
     }
   };
 
-  const activeItem = ASSET_ITEMS.find((item) => item.id === activeTab) ?? ASSET_ITEMS[0];
+  const isFilm = release.kind !== "Music Single";
+  const stamps = getStampsForRelease(release);
+  const assetItems = getAssetItems(release);
+  const activeItem = assetItems.find((item) => item.id === activeTab) ?? assetItems[0];
 
   const getActiveImageUrl = (): string | null => {
     if (!cards) return null;
@@ -176,7 +197,10 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
               Press &amp; Creator Kit
             </h2>
             <span className="tabular" style={{ fontSize: "0.82rem", color: "var(--fg-soft)" }}>
-              {release.catalogNo} · {release.title} · Ready for YouTube, Stories, DSPs &amp; Press
+              {release.catalogNo} · {release.title} ·{" "}
+              {isFilm
+                ? "Ready for YouTube, Reels, Festivals & Press"
+                : "Ready for YouTube, Stories, DSPs & Press"}
             </span>
           </div>
           <button
@@ -194,7 +218,7 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
             {/* Left Stage: Live Preview */}
             <div className="press-stage-col">
               <div className="press-asset-tabs" role="tablist" aria-label="Press kit assets">
-                {ASSET_ITEMS.slice(0, 5).map((item) => (
+                {assetItems.slice(0, 5).map((item) => (
                   <button
                     key={item.id}
                     type="button"
@@ -212,9 +236,7 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
                 {!cards ? (
                   <div className="press-placeholder">Rendering studio kit...</div>
                 ) : activeImageUrl ? (
-                  <div
-                    className={`press-stage-frame press-stage-frame--${activeTab}`}
-                  >
+                  <div className={`press-stage-frame press-stage-frame--${activeTab}`}>
                     <img
                       src={activeImageUrl}
                       alt={`${release.title} ${activeItem.label}`}
@@ -284,7 +306,7 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
               <div className="press-control-section">
                 <span className="field-label">Release Stamp</span>
                 <div className="press-stamp-grid">
-                  {STAMPS.map((stamp) => (
+                  {stamps.map((stamp) => (
                     <button
                       key={stamp}
                       type="button"
@@ -299,6 +321,22 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
               </div>
 
               <div className="press-control-section">
+                {options.layout === "bleed" && (
+                  <div className="press-toggle-row">
+                    <span className="field-label">Widescreen Matte</span>
+                    <button
+                      type="button"
+                      className={`press-stamp-chip ${options.cinemaMatte ? "is-active" : ""}`}
+                      aria-pressed={options.cinemaMatte}
+                      onClick={() =>
+                        setOptions((prev) => ({ ...prev, cinemaMatte: !prev.cinemaMatte }))
+                      }
+                    >
+                      {options.cinemaMatte ? "2.39:1" : "Off"}
+                    </button>
+                  </div>
+                )}
+
                 <div className="press-toggle-row">
                   <span className="field-label">Hairline Border</span>
                   <button
@@ -320,7 +358,7 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
                   </span>
                 </div>
                 <div className="press-manifest-list">
-                  {ASSET_ITEMS.map((item) => {
+                  {assetItems.map((item) => {
                     const isSelected = activeTab === item.id;
                     const Icon =
                       item.kind === "image"

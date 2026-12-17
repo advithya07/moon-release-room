@@ -1,20 +1,38 @@
 import JSZip from "jszip";
 import type { ReleaseItem } from "../types/release";
-import { buildEmbedSnippet, formatAttributionText } from "./shareState";
+import { buildEmbedSnippet } from "./shareState";
 
 export type PressCardLayout = "bleed" | "plate";
-export type PressCardStamp = "OUT NOW" | "PREMIERE" | "STUDIO CUT" | "OST";
+export type PressCardStamp =
+  | "PREMIERE"
+  | "OUT NOW"
+  | "DIRECTOR'S CUT"
+  | "FESTIVAL"
+  | "STUDIO CUT"
+  | "OST";
 
 export interface PressKitOptions {
   layout: PressCardLayout;
   stamp: PressCardStamp;
   showFrame: boolean;
+  cinemaMatte: boolean;
+}
+
+export function getDefaultPressKitOptions(release: ReleaseItem): PressKitOptions {
+  const isFilm = release.kind !== "Music Single";
+  return {
+    layout: "bleed",
+    stamp: isFilm ? "PREMIERE" : "OUT NOW",
+    showFrame: true,
+    cinemaMatte: isFilm && release.aspectLabel.includes("2.39"),
+  };
 }
 
 export const DEFAULT_PRESS_KIT_OPTIONS: PressKitOptions = {
   layout: "bleed",
-  stamp: "OUT NOW",
+  stamp: "PREMIERE",
   showFrame: true,
+  cinemaMatte: false,
 };
 
 export interface GeneratedPressCards {
@@ -28,6 +46,48 @@ export interface GeneratedPressCards {
 
 let cachedGrainCanvas: HTMLCanvasElement | null = null;
 const cachedImages = new Map<string, HTMLImageElement>();
+
+function isFilmRelease(release: ReleaseItem): boolean {
+  return release.kind !== "Music Single";
+}
+
+function getLeadCredit(release: ReleaseItem) {
+  if (isFilmRelease(release)) {
+    return (
+      release.credits.find((c) => /direct|creat|cinema|film/i.test(c.role)) ??
+      release.credits[0]
+    );
+  }
+  return (
+    release.credits.find((c) => /compos|score|produc|mix|music/i.test(c.role)) ??
+    release.credits[0]
+  );
+}
+
+function getSecondaryCredit(release: ReleaseItem) {
+  const lead = getLeadCredit(release);
+  return release.credits.find((c) => c !== lead) ?? null;
+}
+
+function formatTelemetryLine(release: ReleaseItem): string {
+  if (release.kind === "Episodic Teaser") {
+    return `${release.runtimeLabel}  ·  ${release.aspectLabel}`;
+  }
+  if (release.kind === "Short Film + OST") {
+    return `${release.runtimeLabel}  ·  ${release.aspectLabel}  ·  ${release.audio.bpm} BPM`;
+  }
+  return `${release.runtimeLabel}  ·  ${release.audio.bpm} BPM  ·  ${release.audio.musicalKey.toUpperCase()}`;
+}
+
+function getStoryFooterLabel(release: ReleaseItem): string {
+  if (release.kind === "Short Film + OST") {
+    return `WATCH SHORT FILM & SCORE STEMS  ·  ${release.aspectLabel}`;
+  }
+  if (release.kind === "Episodic Teaser") {
+    return `WATCH TEASER & STEMS  ·  ${release.aspectLabel}`;
+  }
+  return `LISTEN & SOLO STEMS  ·  ${release.audio.bpm} BPM · ${release.audio.musicalKey.toUpperCase()}`;
+}
 
 function getGrainPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   if (!cachedGrainCanvas) {
@@ -258,6 +318,40 @@ function drawGlassBadge(
   ctx.restore();
 }
 
+function drawCinemaGateMark(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  wideMatte: boolean
+) {
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, 3);
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
+  ctx.stroke();
+
+  if (wideMatte) {
+    ctx.fillStyle = "rgba(255, 255, 255, 0.34)";
+    ctx.fillRect(x + 2, y + 2, w - 4, 3);
+    ctx.fillRect(x + 2, y + h - 5, w - 4, 3);
+  } else {
+    // Crisp play triangle centered inside the cinema gate
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const r = Math.max(3, Math.round(h * 0.22));
+    ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.65, cy - r);
+    ctx.lineTo(cx + r, cy);
+    ctx.lineTo(cx - r * 0.65, cy + r);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawWaveformSignature(
   ctx: CanvasRenderingContext2D,
   release: ReleaseItem,
@@ -288,6 +382,48 @@ function drawWaveformSignature(
     drawRoundedRect(ctx, bx, by, barW, barH, barW / 2);
     ctx.fill();
   }
+  ctx.restore();
+}
+
+function drawTelemetryCluster(
+  ctx: CanvasRenderingContext2D,
+  release: ReleaseItem,
+  x: number,
+  centerY: number,
+  fontSize: number,
+  tracking: number,
+  scale = 1
+) {
+  const isFilm = isFilmRelease(release);
+  let cursorX = x;
+
+  if (isFilm) {
+    const gateW = Math.round(32 * scale);
+    const gateH = Math.round(20 * scale);
+    drawCinemaGateMark(
+      ctx,
+      cursorX,
+      centerY - gateH / 2,
+      gateW,
+      gateH,
+      release.aspectLabel.includes("2.39")
+    );
+    cursorX += gateW + Math.round(14 * scale);
+  }
+
+  if (release.kind === "Short Film + OST" || !isFilm) {
+    const barCount = isFilm ? 14 : 22;
+    const waveW = Math.round((isFilm ? 78 : 132) * scale);
+    const waveH = Math.round(24 * scale);
+    drawWaveformSignature(ctx, release, cursorX, centerY - waveH / 2, waveW, waveH, barCount);
+    cursorX += waveW + Math.round(18 * scale);
+  }
+
+  ctx.save();
+  ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.font = `500 ${fontSize}px system-ui, -apple-system, sans-serif`;
+  ctx.textBaseline = "middle";
+  drawTrackedText(ctx, formatTelemetryLine(release), cursorX, centerY + 1, tracking);
   ctx.restore();
 }
 
@@ -372,7 +508,6 @@ function drawBlurredBackdrop(
   if (!img) return;
   ctx.save();
   ctx.filter = "blur(48px) saturate(1.15) brightness(0.34)";
-  // Overscan by 12% so blur edges never vignette inward
   const pad = Math.round(Math.max(w, h) * 0.08);
   drawImageCover(ctx, img, -pad, -pad, w + pad * 2, h + pad * 2);
   ctx.restore();
@@ -396,57 +531,84 @@ function renderYouTubeCard(
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
+  const leadCredit = getLeadCredit(release);
 
   if (options.layout === "bleed") {
-    ctx.fillStyle = "#060606";
+    const matteH = options.cinemaMatte ? 92 : 0;
+    const frameTop = matteH;
+    const frameH = h - matteH * 2;
+
+    ctx.fillStyle = "#040404";
     ctx.fillRect(0, 0, w, h);
     if (img) {
-      drawImageCover(ctx, img, 0, 0, w, h, 0.64, 0.48);
+      drawImageCover(ctx, img, 0, frameTop, w, frameH, 0.64, 0.48);
     }
 
-    // Directional editorial scrim: keeps right side luminous while anchoring left typography
-    const hScrim = ctx.createLinearGradient(0, 0, w, 0);
-    hScrim.addColorStop(0, "rgba(0, 0, 0, 0.90)");
-    hScrim.addColorStop(0.38, "rgba(0, 0, 0, 0.72)");
-    hScrim.addColorStop(0.64, "rgba(0, 0, 0, 0.24)");
-    hScrim.addColorStop(1, "rgba(0, 0, 0, 0.34)");
+    // Directional editorial scrim inside picture gate
+    const hScrim = ctx.createLinearGradient(0, frameTop, w, frameTop);
+    hScrim.addColorStop(0, "rgba(0, 0, 0, 0.88)");
+    hScrim.addColorStop(0.38, "rgba(0, 0, 0, 0.66)");
+    hScrim.addColorStop(0.66, "rgba(0, 0, 0, 0.20)");
+    hScrim.addColorStop(1, "rgba(0, 0, 0, 0.30)");
     ctx.fillStyle = hScrim;
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, frameTop, w, frameH);
 
-    const vScrim = ctx.createLinearGradient(0, 0, 0, h);
-    vScrim.addColorStop(0, "rgba(0, 0, 0, 0.46)");
+    const vScrim = ctx.createLinearGradient(0, frameTop, 0, frameTop + frameH);
+    vScrim.addColorStop(0, options.cinemaMatte ? "rgba(0, 0, 0, 0.12)" : "rgba(0, 0, 0, 0.46)");
     vScrim.addColorStop(0.3, "rgba(0, 0, 0, 0)");
-    vScrim.addColorStop(0.66, "rgba(0, 0, 0, 0.14)");
-    vScrim.addColorStop(1, "rgba(0, 0, 0, 0.84)");
+    vScrim.addColorStop(0.68, "rgba(0, 0, 0, 0.18)");
+    vScrim.addColorStop(1, options.cinemaMatte ? "rgba(0, 0, 0, 0.72)" : "rgba(0, 0, 0, 0.84)");
     ctx.fillStyle = vScrim;
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, frameTop, w, frameH);
+
+    if (options.cinemaMatte) {
+      // Crisp 2.39:1 matte hairline edges
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, matteH);
+      ctx.lineTo(w, matteH);
+      ctx.moveTo(0, h - matteH);
+      ctx.lineTo(w, h - matteH);
+      ctx.stroke();
+    }
 
     applyFilmGrain(ctx, w, h);
-    if (options.showFrame) {
+    if (options.showFrame && !options.cinemaMatte) {
       applyEditorialFrame(ctx, w, h, 26, 22);
     }
 
-    // Header row
-    drawMoonDevsMark(ctx, 64, 56, 26, "#FFFFFF");
+    // Header row (sits inside top matte when cinemaMatte is active)
+    const headerY = options.cinemaMatte ? 46 : 70;
+    drawMoonDevsMark(ctx, 64, headerY - 13, 26, "#FFFFFF");
     ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
     ctx.font = "600 16px system-ui, -apple-system, sans-serif";
     ctx.textBaseline = "middle";
-    drawTrackedText(ctx, `THE MOON DEVS  ·  ${release.catalogNo}`, 102, 70, 1.5);
+    drawTrackedText(ctx, `THE MOON DEVS  ·  ${release.catalogNo}`, 102, headerY, 1.5);
 
-    drawGlassBadge(ctx, options.stamp, w - 64, 53, 14, 18, 34, 1.6);
+    drawGlassBadge(ctx, options.stamp, w - 64, headerY - 17, 14, 18, 34, 1.6);
 
     // Lower-left typographic anchor
     ctx.textBaseline = "alphabetic";
+    const kindY = options.cinemaMatte ? 298 : 304;
+    const titleY = options.cinemaMatte ? 386 : 396;
     ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
     ctx.font = "500 15px system-ui, -apple-system, sans-serif";
-    drawTrackedText(ctx, release.kind.toUpperCase(), 64, 304, 1.8);
+    drawTrackedText(ctx, release.kind.toUpperCase(), 64, kindY, 1.8);
 
     ctx.fillStyle = "#FFFFFF";
-    const { fontSize, lines } = fitSerifTitle(ctx, release.title, 620, 2, 108, 66);
+    const { fontSize, lines } = fitSerifTitle(
+      ctx,
+      release.title,
+      620,
+      2,
+      options.cinemaMatte ? 98 : 108,
+      64
+    );
     const titleLH = Math.round(fontSize * 0.98);
-    drawSerifTitleLines(ctx, lines, release.italicWord, 64, 396, titleLH, fontSize);
+    drawSerifTitleLines(ctx, lines, release.italicWord, 64, titleY, titleLH, fontSize);
 
-    const subY = 396 + (lines.length - 1) * titleLH + 46;
+    const subY = titleY + (lines.length - 1) * titleLH + 44;
     ctx.fillStyle = "rgba(255, 255, 255, 0.86)";
     ctx.font = "400 24px system-ui, -apple-system, sans-serif";
     const subLines = wrapLines(ctx, release.subtitle, 580, 2);
@@ -454,43 +616,34 @@ function renderYouTubeCard(
       ctx.fillText(line, 64, subY + i * 33);
     });
 
-    // Bottom telemetry rule + waveform signature
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(64, 594);
-    ctx.lineTo(w - 64, 594);
-    ctx.stroke();
+    if (!options.cinemaMatte) {
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(64, 594);
+      ctx.lineTo(w - 64, 594);
+      ctx.stroke();
+    }
 
-    drawWaveformSignature(ctx, release, 64, 622, 136, 26, 22);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
-    ctx.font = "500 17px system-ui, -apple-system, sans-serif";
-    ctx.textBaseline = "middle";
-    drawTrackedText(
-      ctx,
-      `${release.runtimeLabel}  ·  ${release.audio.bpm} BPM  ·  ${release.audio.musicalKey.toUpperCase()}`,
-      220,
-      636,
-      1.1
-    );
+    const telemetryCenterY = options.cinemaMatte ? h - matteH / 2 : 636;
+    drawTelemetryCluster(ctx, release, 64, telemetryCenterY, 17, 1.1, 1);
 
-    const leadCredit = release.credits[1] ?? release.credits[0];
     if (leadCredit) {
       const creditText = `${leadCredit.role.toUpperCase()} · ${leadCredit.name.toUpperCase()}`;
       ctx.font = "500 14px system-ui, -apple-system, sans-serif";
-      ctx.fillStyle = "rgba(255, 255, 255, 0.68)";
+      ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+      ctx.textBaseline = "middle";
       const cw = measureTrackedText(ctx, creditText, 1.2);
-      drawTrackedText(ctx, creditText, w - 64 - cw, 636, 1.2);
+      drawTrackedText(ctx, creditText, w - 64 - cw, telemetryCenterY + 1, 1.2);
     }
   } else {
-    // Archival Plate layout: atmospheric cover wash + framed square sleeve plate
+    // Archival Plate layout: atmospheric cover wash + framed square sleeve / key-art plate
     drawBlurredBackdrop(ctx, img, w, h);
     applyFilmGrain(ctx, w, h);
     if (options.showFrame) {
       applyEditorialFrame(ctx, w, h, 26, 22);
     }
 
-    // Artwork plate on right with ambient elevation
     const plateX = 682;
     const plateY = 74;
     const plateSize = 532;
@@ -550,17 +703,7 @@ function renderYouTubeCard(
     ctx.lineTo(618, 574);
     ctx.stroke();
 
-    drawWaveformSignature(ctx, release, 64, 600, 128, 24, 20);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
-    ctx.font = "500 16px system-ui, -apple-system, sans-serif";
-    ctx.textBaseline = "middle";
-    drawTrackedText(
-      ctx,
-      `${release.runtimeLabel}  ·  ${release.audio.bpm} BPM  ·  ${release.audio.musicalKey.toUpperCase()}`,
-      212,
-      613,
-      1.0
-    );
+    drawTelemetryCluster(ctx, release, 64, 613, 16, 1.0, 0.95);
   }
 
   return canvas.toDataURL("image/png");
@@ -577,23 +720,64 @@ function renderStoryCard(
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
+  const isFilm = isFilmRelease(release);
+  const leadCredit = getLeadCredit(release);
+  const secondCredit = getSecondaryCredit(release);
 
   if (options.layout === "bleed") {
-    ctx.fillStyle = "#060606";
-    ctx.fillRect(0, 0, w, h);
-    if (img) {
-      drawImageCover(ctx, img, 0, 0, w, h, 0.5, 0.42);
-    }
+    if (options.cinemaMatte) {
+      // Widescreen cinema still framed cleanly across the upper-middle so wide shots stay intact
+      drawBlurredBackdrop(ctx, img, w, h);
+      const stillX = 56;
+      const stillW = w - stillX * 2;
+      const stillH = Math.round(stillW / 1.85);
+      const stillY = 264;
 
-    // Calibrated cinema vertical scrim: open window in upper-middle, deep editorial floor below
-    const vScrim = ctx.createLinearGradient(0, 0, 0, h);
-    vScrim.addColorStop(0, "rgba(0, 0, 0, 0.72)");
-    vScrim.addColorStop(0.22, "rgba(0, 0, 0, 0.08)");
-    vScrim.addColorStop(0.46, "rgba(0, 0, 0, 0.10)");
-    vScrim.addColorStop(0.68, "rgba(0, 0, 0, 0.78)");
-    vScrim.addColorStop(1, "rgba(0, 0, 0, 0.95)");
-    ctx.fillStyle = vScrim;
-    ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
+      ctx.shadowBlur = 54;
+      ctx.shadowOffsetY = 20;
+      drawRoundedRect(ctx, stillX, stillY, stillW, stillH, 20);
+      ctx.fillStyle = "#080808";
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      drawRoundedRect(ctx, stillX, stillY, stillW, stillH, 20);
+      ctx.clip();
+      if (img) {
+        drawImageCover(ctx, img, stillX, stillY, stillW, stillH, 0.5, 0.5);
+      }
+      ctx.restore();
+
+      ctx.save();
+      drawRoundedRect(ctx, stillX, stillY, stillW, stillH, 20);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+      ctx.stroke();
+      ctx.restore();
+
+      // Small cinema plate caption directly below the still
+      ctx.fillStyle = "rgba(255, 255, 255, 0.54)";
+      ctx.font = "500 18px system-ui, -apple-system, sans-serif";
+      ctx.textBaseline = "alphabetic";
+      drawTrackedText(ctx, `STILL FRAME  ·  ${release.aspectLabel}`, stillX, stillY + stillH + 42, 1.8);
+    } else {
+      ctx.fillStyle = "#060606";
+      ctx.fillRect(0, 0, w, h);
+      if (img) {
+        drawImageCover(ctx, img, 0, 0, w, h, 0.5, 0.42);
+      }
+
+      const vScrim = ctx.createLinearGradient(0, 0, 0, h);
+      vScrim.addColorStop(0, "rgba(0, 0, 0, 0.72)");
+      vScrim.addColorStop(0.22, "rgba(0, 0, 0, 0.08)");
+      vScrim.addColorStop(0.46, "rgba(0, 0, 0, 0.10)");
+      vScrim.addColorStop(0.68, "rgba(0, 0, 0, 0.78)");
+      vScrim.addColorStop(1, "rgba(0, 0, 0, 0.95)");
+      ctx.fillStyle = vScrim;
+      ctx.fillRect(0, 0, w, h);
+    }
 
     applyFilmGrain(ctx, w, h);
     if (options.showFrame) {
@@ -611,22 +795,24 @@ function renderStoryCard(
 
     // Bottom editorial poster stack
     ctx.textBaseline = "alphabetic";
+    const metaStartY = options.cinemaMatte ? 1054 : 1144;
     ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
     ctx.font = "500 22px system-ui, -apple-system, sans-serif";
     drawTrackedText(
       ctx,
       `${release.kind.toUpperCase()}  ·  ${release.releaseDate}`,
       88,
-      1182,
+      metaStartY,
       2.2
     );
 
     ctx.fillStyle = "#FFFFFF";
     const { fontSize, lines } = fitSerifTitle(ctx, release.title, 904, 2, 134, 82);
     const titleLH = Math.round(fontSize * 0.98);
-    drawSerifTitleLines(ctx, lines, release.italicWord, 88, 1306, titleLH, fontSize);
+    const titleY = metaStartY + 124;
+    drawSerifTitleLines(ctx, lines, release.italicWord, 88, titleY, titleLH, fontSize);
 
-    const subY = 1306 + (lines.length - 1) * titleLH + 58;
+    const subY = titleY + (lines.length - 1) * titleLH + 58;
     ctx.fillStyle = "rgba(255, 255, 255, 0.90)";
     ctx.font = "400 34px system-ui, -apple-system, sans-serif";
     const subLines = wrapLines(ctx, release.subtitle, 880, 2);
@@ -642,6 +828,21 @@ function renderStoryCard(
       ctx.fillText(line, 88, logY + i * 38);
     });
 
+    // Film / Studio billing line above divider (only append second credit if both fit cleanly without ellipsis)
+    if (isFilm && leadCredit) {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.56)";
+      ctx.font = "500 18px system-ui, -apple-system, sans-serif";
+      const leadText = `${leadCredit.role.toUpperCase()}: ${leadCredit.name.toUpperCase()}`;
+      const secondText = secondCredit
+        ? `${secondCredit.role.toUpperCase()}: ${secondCredit.name.toUpperCase()}`
+        : "";
+      const combined = secondText ? `${leadText}   ·   ${secondText}` : leadText;
+      const maxW = w - 176;
+      const billingText =
+        secondText && measureTrackedText(ctx, combined, 1.3) <= maxW ? combined : leadText;
+      drawTrackedText(ctx, billingText, 88, 1656, 1.3);
+    }
+
     // Hairline + Telemetry row
     ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
     ctx.lineWidth = 1.5;
@@ -650,17 +851,7 @@ function renderStoryCard(
     ctx.lineTo(w - 88, 1692);
     ctx.stroke();
 
-    drawWaveformSignature(ctx, release, 88, 1734, 180, 34, 24);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
-    ctx.font = "500 23px system-ui, -apple-system, sans-serif";
-    ctx.textBaseline = "middle";
-    drawTrackedText(
-      ctx,
-      `${release.runtimeLabel}  ·  ${release.audio.bpm} BPM  ·  ${release.audio.musicalKey.toUpperCase()}`,
-      292,
-      1752,
-      1.4
-    );
+    drawTelemetryCluster(ctx, release, 88, 1746, 23, 1.4, 1.25);
 
     // Subtle glass colophon at bottom
     const pillW = 904;
@@ -673,13 +864,13 @@ function renderStoryCard(
     ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
     ctx.stroke();
 
-    const footerLabel = `STREAM FILM & INTERACTIVE STEMS  ·  ${release.aspectLabel}`;
+    const footerLabel = getStoryFooterLabel(release);
     ctx.font = "500 20px system-ui, -apple-system, sans-serif";
     ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
     const fw = measureTrackedText(ctx, footerLabel, 1.5);
     drawTrackedText(ctx, footerLabel, 88 + (pillW - fw) / 2, pillY + pillH / 2 + 1, 1.5);
   } else {
-    // Archival Plate Story: blurred cover wash + crisp sleeve plate + balanced typography
+    // Archival Plate Story: blurred cover wash + crisp key-art plate + balanced typography
     drawBlurredBackdrop(ctx, img, w, h);
     applyFilmGrain(ctx, w, h);
     if (options.showFrame) {
@@ -746,6 +937,18 @@ function renderStoryCard(
       ctx.fillText(line, 108, logY + i * 36);
     });
 
+    if (isFilm && leadCredit) {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.56)";
+      ctx.font = "500 18px system-ui, -apple-system, sans-serif";
+      drawTrackedText(
+        ctx,
+        `${leadCredit.role.toUpperCase()}: ${leadCredit.name.toUpperCase()}`,
+        108,
+        1658,
+        1.4
+      );
+    }
+
     ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -753,19 +956,9 @@ function renderStoryCard(
     ctx.lineTo(w - 108, 1692);
     ctx.stroke();
 
-    drawWaveformSignature(ctx, release, 108, 1734, 170, 32, 22);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.90)";
-    ctx.font = "500 22px system-ui, -apple-system, sans-serif";
-    ctx.textBaseline = "middle";
-    drawTrackedText(
-      ctx,
-      `${release.runtimeLabel}  ·  ${release.audio.bpm} BPM  ·  ${release.audio.musicalKey.toUpperCase()}`,
-      302,
-      1751,
-      1.3
-    );
+    drawTelemetryCluster(ctx, release, 108, 1746, 22, 1.3, 1.2);
 
-    const footerLabel = `STREAM FILM & INTERACTIVE STEMS  ·  ${release.aspectLabel}`;
+    const footerLabel = getStoryFooterLabel(release);
     ctx.font = "500 19px system-ui, -apple-system, sans-serif";
     ctx.fillStyle = "rgba(255, 255, 255, 0.66)";
     drawTrackedText(ctx, footerLabel, 108, 1824, 1.4);
@@ -775,20 +968,56 @@ function renderStoryCard(
 }
 
 export function buildPressSheetText(release: ReleaseItem): string {
+  const isFilm = isFilmRelease(release);
+  const creditsBlock = release.credits.map((c) => `${c.role}: ${c.name}`).join("\n");
+  const provenanceBlock = release.provenance
+    .map((p) => `- ${p.layer}: ${p.models} (${p.humanEdit})`)
+    .join("\n");
   const linksBlock = Object.entries(release.links)
     .filter(([, url]) => Boolean(url))
     .map(([platform, url]) => `${platform}: ${url}`)
     .join("\n");
 
-  return [
-    formatAttributionText(release),
+  const sections: string[] = [
+    `${release.title} [${release.catalogNo}]`,
+    release.subtitle,
     "",
-    "LOGLINE",
+    isFilm ? "FILM & TECHNICAL SPECS" : "RELEASE SPECS",
+    `Format: ${release.kind}`,
+    `Release Date: ${release.releaseDate}`,
+    `Runtime: ${release.runtimeLabel}`,
+    ...(isFilm
+      ? [
+          `Picture / Aspect: ${release.aspectLabel}`,
+          `Score Telemetry: ${release.audio.bpm} BPM · ${release.audio.musicalKey}`,
+        ]
+      : [`Tempo / Key: ${release.audio.bpm} BPM · ${release.audio.musicalKey}`]),
+    "",
+    isFilm ? "SYNOPSIS / LOGLINE" : "NOTES",
     release.logline,
+  ];
+
+  if (isFilm && release.cues.length > 0) {
+    sections.push(
+      "",
+      "SCENE & SCORE CUES",
+      release.cues.map((c) => `${c.label} — ${c.text}`).join("\n")
+    );
+  }
+
+  sections.push(
     "",
-    "LINKS",
-    linksBlock || "Official Studio Premiere",
-  ].join("\n");
+    "CREDITS",
+    creditsBlock,
+    "",
+    "AI PIPELINE & HUMAN CRAFT",
+    provenanceBlock,
+    "",
+    isFilm ? "SCREENING & STREAMING LINKS" : "LINKS",
+    linksBlock || "Official Studio Premiere"
+  );
+
+  return sections.join("\n");
 }
 
 export async function renderPressCards(
@@ -802,7 +1031,7 @@ export async function renderPressCards(
 
   const img = await loadCoverImage(release.coverUrl);
 
-  // 1. Clean 1080x1080 DSP cover artwork
+  // 1. Clean 1080x1080 key art / DSP cover
   const sqCanvas = document.createElement("canvas");
   sqCanvas.width = 1080;
   sqCanvas.height = 1080;
