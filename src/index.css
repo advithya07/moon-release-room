@@ -516,6 +516,8 @@ button {
   position: relative;
   z-index: 10;
   flex: 1;
+  width: 100%;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -527,14 +529,25 @@ button {
 
 .hero-headline {
   margin: 0 0 16px;
+  max-width: min(92vw, 1160px);
   font-family: var(--font-serif);
   font-weight: 400;
   font-size: clamp(2.9rem, 7.2vw, 5.9rem);
   line-height: 1.04;
   letter-spacing: -0.02em;
   color: #ffffff;
-  white-space: nowrap;
-  text-shadow: 0 0 72px rgba(0, 0, 0, 0.72), 0 4px 28px rgba(0, 0, 0, 0.56);
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.72), 0 0 68px rgba(0, 0, 0, 0.78);
+}
+
+.hero-headline.hero-headline--long {
+  font-size: clamp(2.35rem, 5.2vw, 4.5rem);
+}
+
+.hero-headline.hero-headline--xlong {
+  font-size: clamp(2.05rem, 4.2vw, 3.7rem);
 }
 
 .headline-word {
@@ -566,8 +579,8 @@ button {
   font-size: 0.94rem;
   line-height: 1.6;
   color: rgba(255, 255, 255, 0.92);
-  max-width: 68ch;
-  white-space: nowrap;
+  max-width: min(92vw, 68ch);
+  white-space: normal;
   text-wrap: balance;
   text-shadow: 0 0 34px rgba(0, 0, 0, 0.78), 0 2px 14px rgba(0, 0, 0, 0.68);
 }
@@ -2109,6 +2122,25 @@ button:focus-visible {
   min-width: 0;
 }
 
+.field-label-split {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.field-char-count {
+  font-size: 0.72rem;
+  color: var(--fg-muted);
+  transition: color 0.15s ease;
+}
+
+.field-char-count.is-limit {
+  color: rgba(255, 255, 255, 0.92);
+  font-weight: 600;
+}
+
 .field-label {
   font-size: 0.78rem;
   font-weight: 500;
@@ -2647,9 +2679,15 @@ button:focus-visible {
   }
 
   .hero-headline {
+    max-width: 100%;
     white-space: normal;
-    font-size: clamp(2.5rem, 11vw, 3.6rem);
+    font-size: clamp(2.35rem, 10.2vw, 3.5rem);
     margin-bottom: 12px;
+  }
+
+  .hero-headline.hero-headline--long,
+  .hero-headline.hero-headline--xlong {
+    font-size: clamp(2.05rem, 8.6vw, 3rem);
   }
 
   .hero-subline {

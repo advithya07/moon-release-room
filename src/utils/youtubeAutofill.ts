@@ -1,10 +1,11 @@
-import type {
-  CreditItem,
-  ProvenanceStep,
-  ReleaseItem,
-  ReleaseKind,
-  ReleaseLinks,
-  TimelineCue,
+import {
+  MAX_TITLE_LENGTH,
+  type CreditItem,
+  type ProvenanceStep,
+  type ReleaseItem,
+  type ReleaseKind,
+  type ReleaseLinks,
+  type TimelineCue,
 } from "../types/release";
 import { extractYouTubeId, formatTimecode } from "./shareState";
 
@@ -203,6 +204,36 @@ export async function fetchYouTubeMetadata(
     metadataLoaded: false,
     source: "fallback",
   };
+}
+
+function fitAutoFillTitle(raw: string): string {
+  let clean = raw.replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  if ([...clean].length <= MAX_TITLE_LENGTH) return clean;
+
+  // Strip trailing bracketed upload tags first (e.g. "[4K]", "(Official Short Film)")
+  const withoutTag = clean
+    .replace(
+      /\s*[\[(](?:official|4k|hd|uhd|audio|video|lyric|lyrics|visualizer|teaser|trailer|short film|ost|music video|full movie)[^\])]*[\])]\s*$/i,
+      ""
+    )
+    .trim();
+  if (withoutTag.length >= 4) clean = withoutTag;
+  if ([...clean].length <= MAX_TITLE_LENGTH) return clean;
+
+  // If there is a trailing pipe or double-slash segment, keep the main title
+  const pipeSplit = clean.split(/\s+(?:\||\/\/)\s+/)[0]?.trim();
+  if (pipeSplit && pipeSplit.length >= 4 && [...pipeSplit].length <= MAX_TITLE_LENGTH) {
+    return pipeSplit;
+  }
+
+  // Otherwise trim cleanly at the last word boundary without trailing punctuation
+  const chars = [...clean].slice(0, MAX_TITLE_LENGTH + 1).join("");
+  const lastSpace = chars.lastIndexOf(" ");
+  const cut = (lastSpace >= 8 ? chars.slice(0, lastSpace) : [...clean].slice(0, MAX_TITLE_LENGTH).join(""))
+    .replace(/[-:|,/–—\s]+$/, "")
+    .trim();
+  return cut || [...clean].slice(0, MAX_TITLE_LENGTH).join("").trim();
 }
 
 function slugify(value: string): string {
@@ -600,7 +631,8 @@ export function buildAutoFilledReleaseFromYouTube(
   meta: YouTubeAutoFillMetadata,
   rawYoutubeUrl: string
 ): ReleaseItem {
-  const nextTitle = meta.title?.trim() || draft.title.trim() || "Untitled Drop";
+  const rawTitle = meta.title?.trim() || draft.title.trim() || "Untitled Drop";
+  const nextTitle = fitAutoFillTitle(rawTitle) || "Untitled Drop";
   const kind = detectReleaseKind(meta);
 
   const durationSec =

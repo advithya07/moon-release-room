@@ -186,6 +186,13 @@ export function HeroViewport({
 
   const cinemaOpen = openPanels.includes("cinema");
   const reviewOpen = openPanels.includes("review");
+  const titleCharCount = [...activeRelease.title.trim()].length;
+  const headlineSizeClass =
+    titleCharCount > 36
+      ? "hero-headline--xlong"
+      : titleCharCount > 24
+        ? "hero-headline--long"
+        : "";
 
   return (
     <section className="hero-viewport" aria-label="Release Premiere Hero">
@@ -217,7 +224,7 @@ export function HeroViewport({
       <div className="hero-center">
         <h1
           key={activeRelease.id}
-          className="hero-headline"
+          className={`hero-headline ${headlineSizeClass}`.trim()}
           aria-label={activeRelease.title.trim() || "Untitled Drop"}
         >
           {renderHeadline()}

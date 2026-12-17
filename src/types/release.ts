@@ -1,5 +1,7 @@
 export type ReleaseKind = "Short Film + OST" | "Music Single" | "Episodic Teaser";
 
+export const MAX_TITLE_LENGTH = 36;
+
 export type AccentId = "terracotta" | "amber" | "sage" | "berry";
 
 export interface AccentPreset {

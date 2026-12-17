@@ -13,12 +13,13 @@ import {
 import { usePresence } from "../hooks/usePresence";
 import { isSupabaseConfigured } from "../lib/supabase";
 import { uploadAssetToStorage } from "../services/releaseRoomApi";
-import type {
-  CreditItem,
-  ProvenanceStep,
-  ReleaseItem,
-  ReleaseKind,
-  TimelineCue,
+import {
+  MAX_TITLE_LENGTH,
+  type CreditItem,
+  type ProvenanceStep,
+  type ReleaseItem,
+  type ReleaseKind,
+  type TimelineCue,
 } from "../types/release";
 import {
   copyToClipboard,
@@ -167,7 +168,11 @@ export function DropBuilderDrawer({
   };
 
   const updateField = <K extends keyof ReleaseItem>(key: K, value: ReleaseItem[K]) => {
-    pushLive({ ...draft, [key]: value });
+    let nextValue = value;
+    if ((key === "title" || key === "italicWord") && typeof value === "string") {
+      nextValue = [...value].slice(0, MAX_TITLE_LENGTH).join("") as ReleaseItem[K];
+    }
+    pushLive({ ...draft, [key]: nextValue });
   };
 
   const handleFetchYouTube = async () => {
@@ -524,13 +529,24 @@ export function DropBuilderDrawer({
 
           <div className="form-grid-2">
             <div className="field-group">
-              <label className="field-label" htmlFor="builder-title">
-                Release Title
-              </label>
+              <div className="field-label-split">
+                <label className="field-label" htmlFor="builder-title">
+                  Release Title
+                </label>
+                <span
+                  className={`field-char-count tabular ${
+                    [...draft.title].length >= MAX_TITLE_LENGTH ? "is-limit" : ""
+                  }`}
+                  aria-live="polite"
+                >
+                  {[...draft.title].length}/{MAX_TITLE_LENGTH}
+                </span>
+              </div>
               <input
                 id="builder-title"
                 type="text"
                 className="input-pill"
+                maxLength={MAX_TITLE_LENGTH}
                 placeholder="e.g. Komorebi Signal"
                 value={draft.title}
                 onChange={(e) => updateField("title", e.target.value)}
@@ -589,6 +605,7 @@ export function DropBuilderDrawer({
                 id="builder-italic"
                 type="text"
                 className="input-pill"
+                maxLength={MAX_TITLE_LENGTH}
                 placeholder="Word from title"
                 value={draft.italicWord || ""}
                 onChange={(e) => updateField("italicWord", e.target.value)}
