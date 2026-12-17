@@ -12,12 +12,17 @@ export function usePresence(open: boolean, exitDurationMs = 240) {
   const [state, setState] = useState<PresenceState>(open ? "entering" : "exiting");
   const mountedRef = useRef(open);
   const timerRef = useRef<number | null>(null);
+  const openTimerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
 
   const clearTimers = useCallback(() => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
+    }
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
     }
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current);
@@ -40,11 +45,20 @@ export function usePresence(open: boolean, exitDurationMs = 240) {
       }
 
       setState("entering");
+      // Promote to "open" on the next paint frame, with a 32ms fallback if rAF is throttled.
+      const promote = () => {
+        clearTimers();
+        setState("open");
+      };
       rafRef.current = window.requestAnimationFrame(() => {
-        rafRef.current = window.requestAnimationFrame(() => {
-          setState("open");
-        });
+        rafRef.current = null;
+        if (openTimerRef.current !== null) {
+          window.clearTimeout(openTimerRef.current);
+          openTimerRef.current = null;
+        }
+        setState("open");
       });
+      openTimerRef.current = window.setTimeout(promote, 32);
       return clearTimers;
     }
 

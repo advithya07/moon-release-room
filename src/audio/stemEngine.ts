@@ -47,6 +47,7 @@ export class StudioStemEngine {
   private onTimeUpdate?: (timeSec: number) => void;
   private onEnded?: () => void;
   private onError?: (msg: string) => void;
+  private onDurationChange?: (durationSec: number) => void;
 
   constructor(
     profile: AudioProfile,
@@ -54,12 +55,14 @@ export class StudioStemEngine {
       onTimeUpdate?: (t: number) => void;
       onEnded?: () => void;
       onError?: (msg: string) => void;
+      onDurationChange?: (durationSec: number) => void;
     }
   ) {
     this.profile = profile;
     this.onTimeUpdate = callbacks?.onTimeUpdate;
     this.onEnded = callbacks?.onEnded;
     this.onError = callbacks?.onError;
+    this.onDurationChange = callbacks?.onDurationChange;
   }
 
   private ensureContext(): AudioContext | null {
@@ -182,37 +185,30 @@ export class StudioStemEngine {
 
     if (this.profile.audioUrl) {
       if (!this.audioEl) {
-        const el = new Audio(this.profile.audioUrl);
-        el.crossOrigin = "anonymous";
-        el.currentTime = this.currentTime;
-        el.addEventListener("ended", () => {
-          this.pause();
-          this.currentTime = 0;
-          this.stepIndex = 0;
-          this.onEnded?.();
-        });
-        el.addEventListener("error", () => {
-          this.pause();
-          this.onError?.("Could not load that external audio URL. Check CORS or file format.");
-          this.onEnded?.();
-        });
-        this.audioEl = el;
-        if (ctx && this.masterGain) {
-          try {
-            this.mediaSource = ctx.createMediaElementSource(el);
-            this.mediaSource.connect(this.masterGain);
-          } catch {
-            // Play natively if CORS blocks Web Audio graph
-          }
-        }
+        this.attachAudioElement(this.profile.audioUrl, ctx, true);
       }
+      if (!this.audioEl) return;
       try {
         await this.audioEl.play();
       } catch {
-        this.pause();
-        this.onError?.("Browser blocked or could not play the audio URL.");
-        this.onEnded?.();
-        return;
+        // Retry once without crossOrigin in case the remote audio host omits CORS headers
+        if (this.audioEl?.crossOrigin) {
+          this.cleanupAudioElement();
+          this.attachAudioElement(this.profile.audioUrl, ctx, false);
+          try {
+            await this.audioEl?.play();
+          } catch {
+            this.pause();
+            this.onError?.("Browser blocked or could not play the audio URL.");
+            this.onEnded?.();
+            return;
+          }
+        } else {
+          this.pause();
+          this.onError?.("Browser blocked or could not play the audio URL.");
+          this.onEnded?.();
+          return;
+        }
       }
     } else if (ctx) {
       const beatMs = (60 / Math.max(40, this.profile.bpm)) * 1000;
@@ -269,8 +265,58 @@ export class StudioStemEngine {
     }
   }
 
+  private attachAudioElement(url: string, ctx: AudioContext | null, useCors: boolean): void {
+    const el = new Audio();
+    if (useCors) {
+      el.crossOrigin = "anonymous";
+    }
+    el.preload = "metadata";
+    el.src = url;
+    el.currentTime = this.currentTime;
+    el.addEventListener("loadedmetadata", () => {
+      if (Number.isFinite(el.duration) && el.duration > 0) {
+        this.onDurationChange?.(Math.round(el.duration));
+      }
+    });
+    el.addEventListener("ended", () => {
+      this.pause();
+      this.currentTime = 0;
+      this.stepIndex = 0;
+      this.onEnded?.();
+    });
+    el.addEventListener("error", () => {
+      if (useCors && this.audioEl === el && this.isPlaying) {
+        // Fallback to native playback without CORS if the host blocks anonymous requests
+        this.cleanupAudioElement();
+        this.attachAudioElement(url, ctx, false);
+        void this.audioEl?.play().catch(() => {
+          this.pause();
+          this.onError?.("Could not load that external audio URL. Check file format or link.");
+          this.onEnded?.();
+        });
+        return;
+      }
+      this.pause();
+      this.onError?.("Could not load that external audio URL. Check file format or link.");
+      this.onEnded?.();
+    });
+    this.audioEl = el;
+    if (useCors && ctx && this.masterGain) {
+      try {
+        this.mediaSource = ctx.createMediaElementSource(el);
+        this.mediaSource.connect(this.masterGain);
+      } catch {
+        // Play natively if CORS blocks Web Audio graph
+      }
+    }
+  }
+
   seek(timeSec: number): void {
-    const clamped = Math.max(0, Math.min(this.profile.durationSec, timeSec));
+    const maxDur =
+      this.audioEl && Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0
+        ? this.audioEl.duration
+        : this.profile.durationSec;
+    const clamped = Math.max(0, Math.min(maxDur, timeSec));
     this.currentTime = clamped;
     this.lastTickMs = performance.now();
     this.syncStepIndex(clamped);

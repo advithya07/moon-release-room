@@ -14,6 +14,20 @@ import { ReviewPanel } from "./components/ReviewPanel";
 import { StudioShelf } from "./components/StudioShelf";
 import { DEFAULT_RELEASES, DEFAULT_REVIEW_PINS } from "./data/releases";
 import { usePresence } from "./hooks/usePresence";
+import { isSupabaseConfigured } from "./lib/supabase";
+import {
+  createSharedSessionInDb,
+  deleteReleaseInDb,
+  deleteReviewPinInDb,
+  fetchReleasesFromDb,
+  fetchReviewPinsFromDb,
+  fetchSharedSessionFromDb,
+  insertReviewPinInDb,
+  resetCatalogInDb,
+  subscribeToStudioRealtime,
+  updateReviewPinStatusInDb,
+  upsertReleaseInDb,
+} from "./services/releaseRoomApi";
 import type { ReleaseItem, ReviewPin, StudioMode } from "./types/release";
 import {
   copyToClipboard,
@@ -22,6 +36,7 @@ import {
   encodeSharePayload,
   extractYouTubeId,
   formatReviewMarkdown,
+  formatTimecode,
   sanitizeReleaseForShare,
 } from "./utils/shareState";
 
@@ -37,6 +52,16 @@ const PANEL_LABELS: Record<PanelId, string> = {
   credits: "Credits",
   catalog: "Catalog",
 };
+
+function mergeWithDefaults(dbOrCustom: ReleaseItem[]): ReleaseItem[] {
+  const merged = [...DEFAULT_RELEASES];
+  dbOrCustom.forEach((item) => {
+    const idx = merged.findIndex((r) => r.id === item.id);
+    if (idx >= 0) merged[idx] = item;
+    else merged.unshift(item);
+  });
+  return merged;
+}
 
 function PanelTabs({
   current,
@@ -86,13 +111,7 @@ export function App() {
     try {
       const saved = localStorage.getItem(STORAGE_RELEASES_KEY);
       const custom: ReleaseItem[] = saved ? JSON.parse(saved) : [];
-      const merged = [...DEFAULT_RELEASES];
-      custom.forEach((item) => {
-        const idx = merged.findIndex((r) => r.id === item.id);
-        if (idx >= 0) merged[idx] = item;
-        else merged.unshift(item);
-      });
-      return merged;
+      return mergeWithDefaults(custom);
     } catch {
       return DEFAULT_RELEASES;
     }
@@ -121,6 +140,16 @@ export function App() {
     "catalog",
   ]);
 
+  const blurFocusedInsideWorkspace = useCallback((panelName?: PanelId) => {
+    const activeEl = document.activeElement;
+    if (!(activeEl instanceof HTMLElement)) return;
+    const card = activeEl.closest(".workspace-card");
+    if (!card) return;
+    if (!panelName || card.classList.contains(`card-${panelName}`)) {
+      activeEl.blur();
+    }
+  }, []);
+
   const focusPanel = useCallback((name: PanelId) => {
     setPanelOrder((order) =>
       order[order.length - 1] === name ? order : [...order.filter((p) => p !== name), name]
@@ -139,22 +168,28 @@ export function App() {
     (name: PanelId) => {
       setOpenPanels((open) => {
         if (open.includes(name)) {
+          blurFocusedInsideWorkspace(name);
           return open.filter((p) => p !== name);
         }
         focusPanel(name);
         return [...open, name];
       });
     },
-    [focusPanel]
+    [focusPanel, blurFocusedInsideWorkspace]
   );
 
-  const closePanel = useCallback((name: PanelId) => {
-    setOpenPanels((open) => open.filter((p) => p !== name));
-  }, []);
+  const closePanel = useCallback(
+    (name: PanelId) => {
+      blurFocusedInsideWorkspace(name);
+      setOpenPanels((open) => open.filter((p) => p !== name));
+    },
+    [blurFocusedInsideWorkspace]
+  );
 
   const closePanels = useCallback(() => {
+    blurFocusedInsideWorkspace();
     setOpenPanels([]);
-  }, []);
+  }, [blurFocusedInsideWorkspace]);
 
   const [inlinePinOpen, setInlinePinOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -181,6 +216,56 @@ export function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3000);
   }, []);
 
+  // Sync studio releases and review pins with Supabase + subscribe to realtime updates
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let active = true;
+
+    const loadFromDb = async () => {
+      const [dbReleases, dbPins] = await Promise.all([
+        fetchReleasesFromDb(),
+        fetchReviewPinsFromDb(),
+      ]);
+      if (!active) return;
+
+      if (dbReleases && dbReleases.length > 0) {
+        setReleases(dbReleases);
+      } else if (dbReleases && dbReleases.length === 0) {
+        await Promise.all(
+          DEFAULT_RELEASES.map((rel, idx) => upsertReleaseInDb(rel, true, idx + 1))
+        );
+      }
+
+      if (dbPins && dbPins.length > 0) {
+        setPins(dbPins);
+      }
+    };
+
+    void loadFromDb();
+
+    const unsubscribe = subscribeToStudioRealtime({
+      onReleaseChange: () => {
+        void fetchReleasesFromDb().then((dbReleases) => {
+          if (active && dbReleases && dbReleases.length > 0) {
+            setReleases(dbReleases);
+          }
+        });
+      },
+      onPinChange: () => {
+        void fetchReviewPinsFromDb().then((dbPins) => {
+          if (active && dbPins) {
+            setPins(dbPins);
+          }
+        });
+      },
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
   // Dismiss all open workspace panels when clicking empty background outside cards & controls
   useEffect(() => {
     if (openPanels.length === 0) return;
@@ -200,15 +285,46 @@ export function App() {
     return () => window.removeEventListener("pointerdown", onPointerDown);
   }, [openPanels.length, closePanels]);
 
-  // Hydrate shared release / review links on mount
+  // Hydrate shared release / review links on mount (supports ?share=, ?drop=, ?review=, ?mode=, and #drop=/#review=)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const modeParam = params.get("mode");
-    if (modeParam === "review") setMode("review");
-    if (modeParam === "builder") setBuilderOpen(true);
+    const dropParam = params.get("drop");
+    const reviewParam = params.get("review");
+    const shareParam = params.get("share");
+
+    if (modeParam === "review") {
+      setMode("review");
+      showPanel("review");
+    } else if (modeParam === "cinema") {
+      showPanel("cinema");
+    } else if (modeParam === "builder") {
+      setBuilderOpen(true);
+    }
+
+    if (dropParam) {
+      setActiveReleaseId(dropParam);
+    }
+    if (reviewParam) {
+      setActiveReleaseId(reviewParam);
+      setMode("review");
+      showPanel("review");
+    }
+
+    if (shareParam) {
+      void fetchSharedSessionFromDb(shareParam).then((session) => {
+        if (!session) return;
+        setActiveReleaseId(session.releaseId);
+        if (session.mode === "review") {
+          setMode("review");
+          showPanel("review");
+        }
+      });
+    }
 
     const hash = window.location.hash;
     if (hash.startsWith("#drop=") || hash.startsWith("#review=")) {
+      const isReviewHash = hash.startsWith("#review=");
       const token = hash.split("=")[1];
       const decoded = decodeSharePayload(token);
       if (decoded?.release) {
@@ -227,17 +343,20 @@ export function App() {
           const incomingIds = new Set(incoming.map((p) => p.id));
           return [...incoming, ...prev.filter((p) => !incomingIds.has(p.id))];
         });
+      }
+      if (isReviewHash || decoded?.pins) {
         setMode("review");
+        showPanel("review");
       }
     }
-  }, []);
+  }, [showPanel]);
 
   const activeRelease = useMemo(
     () => releases.find((r) => r.id === activeReleaseId) ?? releases[0],
     [releases, activeReleaseId]
   );
 
-  // Persist custom releases and pins locally
+  // Persist custom releases and pins locally as instant cache / offline fallback
   useEffect(() => {
     try {
       const defaultsById = new Map(DEFAULT_RELEASES.map((r) => [r.id, JSON.stringify(r)]));
@@ -265,6 +384,19 @@ export function App() {
         setCurrentTime(0);
       },
       onError: (msg) => notify(msg),
+      onDurationChange: (detectedSec) => {
+        setReleases((prev) =>
+          prev.map((rel) =>
+            rel.id === prevReleaseIdRef.current && rel.audio.durationSec !== detectedSec
+              ? {
+                  ...rel,
+                  runtimeLabel: formatTimecode(detectedSec),
+                  audio: { ...rel.audio, durationSec: detectedSec },
+                }
+              : rel
+          )
+        );
+      },
     });
     engineRef.current = engine;
     return () => {
@@ -376,33 +508,44 @@ export function App() {
   const handleAddPin = (input: Omit<ReviewPin, "id" | "createdAt">) => {
     const created: ReviewPin = {
       ...input,
-      id: `pin-${Date.now()}`,
+      id: `pin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       createdAt: new Date().toISOString(),
     };
     setPins((prev) => [...prev, created]);
+    void insertReviewPinInDb(created);
     notify(`Pinned ${created.category} note at ${created.timestampSec.toFixed(1)}s.`);
   };
 
   const handleTogglePinStatus = (id: string) => {
+    const target = pins.find((p) => p.id === id);
+    const nextStatus = target?.status === "Open" ? "Resolved" : "Open";
     setPins((prev) =>
-      prev.map((p) =>
-        p.id === id ? { ...p, status: p.status === "Open" ? "Resolved" : "Open" } : p
-      )
+      prev.map((p) => (p.id === id ? { ...p, status: nextStatus } : p))
     );
+    void updateReviewPinStatusInDb(id, nextStatus);
   };
 
   const handleDeletePin = (id: string) => {
     setPins((prev) => prev.filter((p) => p.id !== id));
+    void deleteReviewPinInDb(id);
     notify("Removed review pin.");
   };
 
-  const upsertRelease = useCallback((next: ReleaseItem) => {
+  const upsertReleaseState = useCallback((next: ReleaseItem) => {
     setReleases((prev) => {
       const exists = prev.some((r) => r.id === next.id);
       return exists ? prev.map((r) => (r.id === next.id ? next : r)) : [next, ...prev];
     });
     setActiveReleaseId(next.id);
   }, []);
+
+  const handleSaveRelease = useCallback(
+    (next: ReleaseItem) => {
+      upsertReleaseState(next);
+      void upsertReleaseInDb(next, DEFAULT_IDS.has(next.id));
+    },
+    [upsertReleaseState]
+  );
 
   const handleDeleteRelease = (id: string) => {
     setReleases((prev) => {
@@ -411,6 +554,8 @@ export function App() {
       setActiveReleaseId(remaining[0].id);
       return remaining;
     });
+    setPins((prev) => prev.filter((p) => p.releaseId !== id));
+    void deleteReleaseInDb(id);
     notify("Removed custom drop from Studio Catalog.");
   };
 
@@ -420,8 +565,31 @@ export function App() {
     setReleases(DEFAULT_RELEASES);
     setPins(DEFAULT_REVIEW_PINS);
     setActiveReleaseId(DEFAULT_RELEASES[0].id);
+    void resetCatalogInDb(DEFAULT_RELEASES, DEFAULT_REVIEW_PINS);
     notify("Restored original Studio Catalog and demo notes.");
   };
+
+  const createShareUrl = useCallback(
+    async (targetMode: "drop" | "review", releaseOverride?: ReleaseItem): Promise<string> => {
+      const rel = releaseOverride ?? activeRelease;
+      const base = `${window.location.origin}${window.location.pathname}`;
+      if (isSupabaseConfigured) {
+        await upsertReleaseInDb(rel, DEFAULT_IDS.has(rel.id));
+        const shareId = await createSharedSessionInDb(targetMode, rel.id);
+        if (shareId) {
+          return `${base}?share=${shareId}`;
+        }
+      }
+      const { release: safeRelease } = sanitizeReleaseForShare(rel);
+      const token = encodeSharePayload(
+        targetMode === "review"
+          ? { release: safeRelease, pins: activePins }
+          : { release: safeRelease }
+      );
+      return `${base}#${targetMode}=${token}`;
+    },
+    [activeRelease, activePins]
+  );
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -481,6 +649,7 @@ export function App() {
   ]);
 
   const panelZ = (name: PanelId) => 41 + panelOrder.indexOf(name);
+  const isOpen = (name: PanelId) => openPanels.includes(name);
 
   return (
     <div className="app-shell">
@@ -504,29 +673,29 @@ export function App() {
           togglePanel("review");
         }}
         onShareRelease={async () => {
-          const { release: safeRelease } = sanitizeReleaseForShare(activeRelease);
-          const token = encodeSharePayload({ release: safeRelease });
-          const url = `${window.location.origin}${window.location.pathname}#drop=${token}`;
+          const url = await createShareUrl("drop");
           const ok = await copyToClipboard(url);
           if (ok) {
             notify("Copied shareable release link.");
           } else {
-            window.location.hash = `drop=${token}`;
+            window.history.replaceState(null, "", url);
             notify("Updated address bar URL so you can copy the release link.");
           }
         }}
         onOpenBuilder={() => setBuilderOpen(true)}
         onOpenPressKit={() => setPressKitOpen(true)}
         onNavigateSection={handleNavSection}
+        onReturnHome={closePanels}
       />
 
       <div className="workspace-layer">
         <section
           className={`liquid-glass-overlay workspace-card card-cinema ${
-            openPanels.includes("cinema") ? "is-open" : ""
+            isOpen("cinema") ? "is-open" : ""
           }`}
           style={{ zIndex: panelZ("cinema") }}
-          aria-hidden={!openPanels.includes("cinema")}
+          aria-hidden={!isOpen("cinema")}
+          inert={!isOpen("cinema")}
           onPointerDown={() => focusPanel("cinema")}
         >
           <PanelTabs
@@ -566,10 +735,11 @@ export function App() {
 
         <section
           className={`liquid-glass-overlay workspace-card card-review ${
-            openPanels.includes("review") ? "is-open" : ""
+            isOpen("review") ? "is-open" : ""
           }`}
           style={{ zIndex: panelZ("review") }}
-          aria-hidden={!openPanels.includes("review")}
+          aria-hidden={!isOpen("review")}
+          inert={!isOpen("review")}
           onPointerDown={() => focusPanel("review")}
         >
           <PanelTabs
@@ -605,22 +775,13 @@ export function App() {
                 notify(`Saved ${activeRelease.slug}-review-notes.md.`);
               }}
               onCopyReviewLink={async () => {
-                const { release: safeRelease, strippedInlineCover } =
-                  sanitizeReleaseForShare(activeRelease);
-                const token = encodeSharePayload({ release: safeRelease, pins: activePins });
-                const url = `${window.location.origin}${window.location.pathname}#review=${token}`;
+                const url = await createShareUrl("review");
                 const ok = await copyToClipboard(url);
                 if (ok) {
-                  notify(
-                    strippedInlineCover
-                      ? "Copied Team Review link (custom uploaded cover stays local)."
-                      : "Copied shareable Team Review link."
-                  );
+                  notify("Copied shareable Team Review link.");
                 } else {
-                  window.location.hash = `review=${token}`;
-                  notify(
-                    "Updated URL hash with review session so you can copy from the address bar."
-                  );
+                  window.history.replaceState(null, "", url);
+                  notify("Updated URL with review session so you can copy from the address bar.");
                 }
               }}
             />
@@ -629,10 +790,11 @@ export function App() {
 
         <section
           className={`liquid-glass-overlay workspace-card card-credits ${
-            openPanels.includes("credits") ? "is-open" : ""
+            isOpen("credits") ? "is-open" : ""
           }`}
           style={{ zIndex: panelZ("credits") }}
-          aria-hidden={!openPanels.includes("credits")}
+          aria-hidden={!isOpen("credits")}
+          inert={!isOpen("credits")}
           onPointerDown={() => focusPanel("credits")}
         >
           <PanelTabs
@@ -642,16 +804,21 @@ export function App() {
             onCloseSelf={() => closePanel("credits")}
           />
           <div className="workspace-card-body">
-            <CreditsAndLinks release={activeRelease} onNotify={notify} />
+            <CreditsAndLinks
+              release={activeRelease}
+              onCreateShareUrl={createShareUrl}
+              onNotify={notify}
+            />
           </div>
         </section>
 
         <section
           className={`liquid-glass-overlay workspace-card card-catalog ${
-            openPanels.includes("catalog") ? "is-open" : ""
+            isOpen("catalog") ? "is-open" : ""
           }`}
           style={{ zIndex: panelZ("catalog") }}
-          aria-hidden={!openPanels.includes("catalog")}
+          aria-hidden={!isOpen("catalog")}
+          inert={!isOpen("catalog")}
           onPointerDown={() => focusPanel("catalog")}
         >
           <PanelTabs
@@ -674,11 +841,12 @@ export function App() {
         open={builderOpen}
         activeRelease={activeRelease}
         isDefaultRelease={DEFAULT_IDS.has(activeRelease.id)}
-        onLivePreview={upsertRelease}
-        onSaveRelease={upsertRelease}
-        onRevertPreview={upsertRelease}
+        onLivePreview={upsertReleaseState}
+        onSaveRelease={handleSaveRelease}
+        onRevertPreview={handleSaveRelease}
         onDeleteRelease={handleDeleteRelease}
         onResetAllDefaults={handleResetAllDefaults}
+        onCreateShareUrl={createShareUrl}
         onClose={() => setBuilderOpen(false)}
         onNotify={notify}
       />

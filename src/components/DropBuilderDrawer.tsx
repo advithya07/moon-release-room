@@ -1,12 +1,31 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Download, Link2, RotateCcw, Sparkles, Trash2, Upload, X } from "lucide-react";
+import {
+  ChevronDown,
+  Download,
+  Link2,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import { usePresence } from "../hooks/usePresence";
-import type { CreditItem, ReleaseItem, ReleaseKind, TimelineCue } from "../types/release";
+import { isSupabaseConfigured } from "../lib/supabase";
+import { uploadAssetToStorage } from "../services/releaseRoomApi";
+import type {
+  CreditItem,
+  ProvenanceStep,
+  ReleaseItem,
+  ReleaseKind,
+  TimelineCue,
+} from "../types/release";
 import {
   copyToClipboard,
   downloadTextFile,
   encodeSharePayload,
   fetchYouTubeOEmbed,
+  formatTimecode,
   sanitizeReleaseForShare,
 } from "../utils/shareState";
 import { SmoothCollapse } from "./SmoothCollapse";
@@ -20,11 +39,15 @@ interface DropBuilderDrawerProps {
   onRevertPreview: (snapshot: ReleaseItem) => void;
   onDeleteRelease: (id: string) => void;
   onResetAllDefaults: () => void;
+  onCreateShareUrl?: (mode: "drop" | "review", releaseOverride?: ReleaseItem) => Promise<string>;
   onClose: () => void;
   onNotify: (msg: string) => void;
 }
 
-function compressImageToDataUrl(file: File, maxDim = 960): Promise<string> {
+function compressImageToBlob(
+  file: File,
+  maxDim = 1200
+): Promise<{ blob: Blob; dataUrl: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Could not read image file."));
@@ -45,15 +68,41 @@ function compressImageToDataUrl(file: File, maxDim = 960): Promise<string> {
         canvas.height = h;
         const ctx = canvas.getContext("2d");
         if (!ctx) {
-          resolve(src);
+          resolve({ blob: file, dataUrl: src });
           return;
         }
         ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL("image/jpeg", 0.86));
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
+        canvas.toBlob(
+          (blob) => resolve({ blob: blob ?? file, dataUrl }),
+          "image/jpeg",
+          0.88
+        );
       };
       img.src = src;
     };
     reader.readAsDataURL(file);
+  });
+}
+
+function probeAudioDuration(url: string): Promise<number | null> {
+  return new Promise((resolve) => {
+    const el = new Audio();
+    el.preload = "metadata";
+    const done = (val: number | null) => {
+      el.src = "";
+      resolve(val);
+    };
+    const timer = window.setTimeout(() => done(null), 5000);
+    el.addEventListener("loadedmetadata", () => {
+      window.clearTimeout(timer);
+      done(Number.isFinite(el.duration) && el.duration > 0 ? Math.round(el.duration) : null);
+    });
+    el.addEventListener("error", () => {
+      window.clearTimeout(timer);
+      done(null);
+    });
+    el.src = url;
   });
 }
 
@@ -66,6 +115,7 @@ export function DropBuilderDrawer({
   onRevertPreview,
   onDeleteRelease,
   onResetAllDefaults,
+  onCreateShareUrl,
   onClose,
   onNotify,
 }: DropBuilderDrawerProps) {
@@ -73,8 +123,11 @@ export function DropBuilderDrawer({
   const snapshotRef = useRef<ReleaseItem>(structuredClone(activeRelease));
   const [draft, setDraft] = useState<ReleaseItem>(() => structuredClone(activeRelease));
   const [fetchingYt, setFetchingYt] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [uploadingAudio, setUploadingAudio] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [cuesOpen, setCuesOpen] = useState(false);
+  const [provenanceOpen, setProvenanceOpen] = useState(false);
   const wasOpenRef = useRef(false);
 
   useEffect(() => {
@@ -84,6 +137,7 @@ export function DropBuilderDrawer({
       setDraft(structuredClone(cloned));
       setCreditsOpen(false);
       setCuesOpen(false);
+      setProvenanceOpen(false);
     }
     wasOpenRef.current = open;
   }, [open, activeRelease]);
@@ -129,13 +183,89 @@ export function DropBuilderDrawer({
 
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    setUploadingCover(true);
     try {
-      const dataUrl = await compressImageToDataUrl(file);
-      updateField("coverUrl", dataUrl);
-      onNotify("Updated cover artwork from local image.");
+      const { blob, dataUrl } = await compressImageToBlob(file);
+      const uploadedUrl = await uploadAssetToStorage(
+        "covers",
+        draft.id,
+        blob,
+        "jpg",
+        "image/jpeg"
+      );
+      if (uploadedUrl) {
+        updateField("coverUrl", uploadedUrl);
+        onNotify("Uploaded cover artwork to Supabase Storage.");
+      } else {
+        updateField("coverUrl", dataUrl);
+        onNotify("Updated cover artwork from local image.");
+      }
     } catch {
       onNotify("Could not read that image file. Try a PNG or JPG.");
+    } finally {
+      setUploadingCover(false);
+    }
+  };
+
+  const handleAudioUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingAudio(true);
+    try {
+      const objectUrl = URL.createObjectURL(file);
+      const detectedSec = await probeAudioDuration(objectUrl);
+      URL.revokeObjectURL(objectUrl);
+
+      const ext = file.name.split(".").pop()?.toLowerCase() || "mp3";
+      const uploadedUrl = await uploadAssetToStorage(
+        "audio",
+        draft.id,
+        file,
+        ext,
+        file.type || "audio/mpeg"
+      );
+
+      if (!uploadedUrl) {
+        onNotify("Cloud storage unavailable. Paste a hosted MP3/WAV URL instead.");
+        return;
+      }
+
+      const nextDuration = detectedSec ?? draft.audio.durationSec;
+      const nextRuntime = detectedSec ? formatTimecode(detectedSec) : draft.runtimeLabel;
+      pushLive({
+        ...draft,
+        runtimeLabel: nextRuntime,
+        audio: {
+          ...draft.audio,
+          audioUrl: uploadedUrl,
+          durationSec: nextDuration,
+        },
+      });
+      onNotify(`Uploaded ${file.name} to Supabase Storage (${nextRuntime}).`);
+    } catch {
+      onNotify("Could not upload that audio file. Try an MP3, WAV, or OGG under 50 MB.");
+    } finally {
+      setUploadingAudio(false);
+    }
+  };
+
+  const handleAudioUrlBlur = async () => {
+    const url = draft.audio.audioUrl?.trim();
+    if (!url) return;
+    const detectedSec = await probeAudioDuration(url);
+    if (detectedSec && detectedSec !== draft.audio.durationSec) {
+      pushLive({
+        ...draft,
+        runtimeLabel: formatTimecode(detectedSec),
+        audio: {
+          ...draft.audio,
+          durationSec: detectedSec,
+        },
+      });
+      onNotify(`Detected audio duration: ${formatTimecode(detectedSec)}.`);
     }
   };
 
@@ -158,6 +288,7 @@ export function DropBuilderDrawer({
     };
     snapshotRef.current = structuredClone(fresh);
     pushLive(fresh);
+    onSaveRelease(fresh);
     onNotify("Started a new blank release draft.");
   };
 
@@ -168,10 +299,19 @@ export function DropBuilderDrawer({
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/(^-|-$)/g, "") || "custom-release";
     const ready: ReleaseItem = { ...draft, slug };
-    const { release: safeRelease, strippedInlineCover } = sanitizeReleaseForShare(ready);
-    const token = encodeSharePayload({ release: safeRelease });
-    const url = `${window.location.origin}${window.location.pathname}#drop=${token}`;
     onSaveRelease(ready);
+
+    let url = "";
+    let strippedInlineCover = false;
+    if (onCreateShareUrl) {
+      url = await onCreateShareUrl("drop", ready);
+    } else {
+      const sanitized = sanitizeReleaseForShare(ready);
+      strippedInlineCover = sanitized.strippedInlineCover;
+      const token = encodeSharePayload({ release: sanitized.release });
+      url = `${window.location.origin}${window.location.pathname}#drop=${token}`;
+    }
+
     const copied = await copyToClipboard(url);
     if (copied) {
       onNotify(
@@ -180,8 +320,7 @@ export function DropBuilderDrawer({
           : "Saved release and copied shareable URL."
       );
     } else {
-      window.location.hash = `drop=${token}`;
-      onNotify("Saved release and updated the address bar URL so you can copy it.");
+      onNotify("Saved release. Share URL ready: copy from your browser or Export JSON.");
     }
   };
 
@@ -199,9 +338,66 @@ export function DropBuilderDrawer({
     updateField("credits", next);
   };
 
+  const handleAddCredit = () => {
+    updateField("credits", [...draft.credits, { role: "Collaborator", name: "Studio Member" }]);
+  };
+
+  const handleRemoveCredit = (idx: number) => {
+    updateField(
+      "credits",
+      draft.credits.filter((_, i) => i !== idx)
+    );
+  };
+
   const handleUpdateCue = (idx: number, patch: Partial<TimelineCue>) => {
     const next = draft.cues.map((c, i) => (i === idx ? { ...c, ...patch } : c));
     updateField("cues", next);
+  };
+
+  const handleAddCue = () => {
+    const nextSec = Math.min(
+      draft.audio.durationSec,
+      draft.cues.length > 0 ? draft.cues[draft.cues.length - 1].timeSec + 20 : 0
+    );
+    updateField("cues", [
+      ...draft.cues,
+      {
+        timeSec: nextSec,
+        label: `${formatTimecode(nextSec)} · Scene ${String(draft.cues.length + 1).padStart(2, "0")}`,
+        text: "New storyboard or lyric cue",
+      },
+    ]);
+  };
+
+  const handleRemoveCue = (idx: number) => {
+    updateField(
+      "cues",
+      draft.cues.filter((_, i) => i !== idx)
+    );
+  };
+
+  const handleUpdateProvenance = (idx: number, patch: Partial<ProvenanceStep>) => {
+    const next = draft.provenance.map((p, i) => (i === idx ? { ...p, ...patch } : p));
+    updateField("provenance", next);
+  };
+
+  const handleAddProvenance = () => {
+    updateField("provenance", [
+      ...draft.provenance,
+      {
+        layer: "New Pipeline Stage",
+        models: "Model / Tool",
+        direction: "Creative prompt or direction",
+        humanEdit: "Manual edit & finish",
+      },
+    ]);
+  };
+
+  const handleRemoveProvenance = (idx: number) => {
+    updateField(
+      "provenance",
+      draft.provenance.filter((_, i) => i !== idx)
+    );
   };
 
   const handleRevertAndClose = () => {
@@ -232,7 +428,9 @@ export function DropBuilderDrawer({
               Studio Drop Builder
             </h2>
             <span style={{ fontSize: "0.82rem", color: "var(--fg-soft)" }}>
-              Edits preview live on the page in real time.
+              {isSupabaseConfigured
+                ? "Edits preview live and save to Supabase cloud storage."
+                : "Edits preview live on the page in real time."}
             </span>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
@@ -396,7 +594,7 @@ export function DropBuilderDrawer({
 
           <div className="field-group">
             <label className="field-label" htmlFor="builder-cover">
-              Cover Artwork URL or Local Image
+              Cover Artwork URL or Upload Image
             </label>
             <div style={{ display: "flex", gap: 8 }}>
               <input
@@ -407,13 +605,17 @@ export function DropBuilderDrawer({
                 value={draft.coverUrl}
                 onChange={(e) => updateField("coverUrl", e.target.value)}
               />
-              <label className="liquid-glass btn-glass-pill" style={{ cursor: "pointer" }}>
+              <label
+                className="liquid-glass btn-glass-pill"
+                style={{ cursor: uploadingCover ? "wait" : "pointer" }}
+              >
                 <Upload size={13} />
-                <span>Upload</span>
+                <span>{uploadingCover ? "Uploading..." : "Upload"}</span>
                 <input
                   type="file"
                   accept="image/*"
                   className="sr-only"
+                  disabled={uploadingCover}
                   onChange={(e) => void handleCoverUpload(e)}
                 />
               </label>
@@ -422,21 +624,64 @@ export function DropBuilderDrawer({
 
           <div className="field-group">
             <label className="field-label" htmlFor="builder-audio-url">
-              External Audio URL (optional MP3/WAV/OGG; blank uses live Stem Synth)
+              External Audio URL or Upload File (blank uses live Stem Synth)
             </label>
-            <input
-              id="builder-audio-url"
-              type="url"
-              className="input-pill"
-              placeholder="https://.../track.mp3"
-              value={draft.audio.audioUrl || ""}
-              onChange={(e) =>
-                updateField("audio", { ...draft.audio, audioUrl: e.target.value.trim() || undefined })
-              }
-            />
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                id="builder-audio-url"
+                type="url"
+                className="input-pill"
+                style={{ flex: 1 }}
+                placeholder="https://.../track.mp3"
+                value={draft.audio.audioUrl || ""}
+                onChange={(e) =>
+                  updateField("audio", {
+                    ...draft.audio,
+                    audioUrl: e.target.value.trim() || undefined,
+                  })
+                }
+                onBlur={() => void handleAudioUrlBlur()}
+              />
+              <label
+                className="liquid-glass btn-glass-pill"
+                style={{ cursor: uploadingAudio ? "wait" : "pointer" }}
+              >
+                <Upload size={13} />
+                <span>{uploadingAudio ? "Uploading..." : "Upload"}</span>
+                <input
+                  type="file"
+                  accept="audio/*"
+                  className="sr-only"
+                  disabled={uploadingAudio}
+                  onChange={(e) => void handleAudioUpload(e)}
+                />
+              </label>
+            </div>
           </div>
 
-          <div className="form-grid-2">
+          <div className="form-grid-3">
+            <div className="field-group">
+              <label className="field-label" htmlFor="builder-duration">
+                Duration (sec)
+              </label>
+              <input
+                id="builder-duration"
+                type="number"
+                min={5}
+                max={3600}
+                className="input-pill tabular"
+                value={draft.audio.durationSec}
+                onChange={(e) => {
+                  const sec = Math.max(5, Number(e.target.value) || 60);
+                  pushLive({
+                    ...draft,
+                    runtimeLabel: formatTimecode(sec),
+                    audio: { ...draft.audio, durationSec: sec },
+                  });
+                }}
+              />
+            </div>
+
             <div className="field-group">
               <label className="field-label" htmlFor="builder-bpm">
                 BPM
@@ -486,6 +731,37 @@ export function DropBuilderDrawer({
               />
             </div>
             <div className="field-group">
+              <label className="field-label" htmlFor="builder-apple">
+                Apple Music Link (optional)
+              </label>
+              <input
+                id="builder-apple"
+                type="url"
+                className="input-pill"
+                value={draft.links.appleMusic || ""}
+                onChange={(e) =>
+                  updateField("links", { ...draft.links, appleMusic: e.target.value })
+                }
+              />
+            </div>
+          </div>
+
+          <div className="form-grid-2">
+            <div className="field-group">
+              <label className="field-label" htmlFor="builder-soundcloud">
+                SoundCloud Link (optional)
+              </label>
+              <input
+                id="builder-soundcloud"
+                type="url"
+                className="input-pill"
+                value={draft.links.soundCloud || ""}
+                onChange={(e) =>
+                  updateField("links", { ...draft.links, soundCloud: e.target.value })
+                }
+              />
+            </div>
+            <div className="field-group">
               <label className="field-label" htmlFor="builder-discord">
                 Discord Link (optional)
               </label>
@@ -515,23 +791,44 @@ export function DropBuilderDrawer({
             <SmoothCollapse open={creditsOpen} exitMs={200}>
               <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 10 }}>
                 {draft.credits.map((credit, idx) => (
-                  <div key={idx} className="form-grid-2">
-                    <input
-                      type="text"
-                      className="input-pill"
-                      value={credit.role}
-                      aria-label={`Credit role ${idx + 1}`}
-                      onChange={(e) => handleUpdateCredit(idx, { role: e.target.value })}
-                    />
-                    <input
-                      type="text"
-                      className="input-pill"
-                      value={credit.name}
-                      aria-label={`Credit name ${idx + 1}`}
-                      onChange={(e) => handleUpdateCredit(idx, { name: e.target.value })}
-                    />
+                  <div key={idx} className="builder-row-with-remove">
+                    <div className="form-grid-2" style={{ flex: 1 }}>
+                      <input
+                        type="text"
+                        className="input-pill"
+                        value={credit.role}
+                        aria-label={`Credit role ${idx + 1}`}
+                        onChange={(e) => handleUpdateCredit(idx, { role: e.target.value })}
+                      />
+                      <input
+                        type="text"
+                        className="input-pill"
+                        value={credit.name}
+                        aria-label={`Credit name ${idx + 1}`}
+                        onChange={(e) => handleUpdateCredit(idx, { name: e.target.value })}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="liquid-glass-circle icon-circle-sm"
+                      onClick={() => handleRemoveCredit(idx)}
+                      aria-label={`Remove credit ${idx + 1}`}
+                      title="Remove credit"
+                    >
+                      <Trash2 size={12} />
+                    </button>
                   </div>
                 ))}
+                <div>
+                  <button
+                    type="button"
+                    className="liquid-glass btn-glass-pill"
+                    onClick={handleAddCredit}
+                  >
+                    <Plus size={13} />
+                    <span>Add Credit</span>
+                  </button>
+                </div>
               </div>
             </SmoothCollapse>
           </div>
@@ -548,38 +845,139 @@ export function DropBuilderDrawer({
               <ChevronDown size={15} className="accordion-chevron" aria-hidden="true" />
             </button>
             <SmoothCollapse open={cuesOpen} exitMs={200}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 10 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 10 }}>
                 {draft.cues.map((cue, idx) => (
-                  <div key={idx} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    <div className="form-grid-2">
+                  <div key={idx} className="builder-row-with-remove">
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1 }}>
+                      <div className="form-grid-2">
+                        <input
+                          type="text"
+                          className="input-pill tabular"
+                          value={cue.label}
+                          aria-label={`Cue label ${idx + 1}`}
+                          onChange={(e) => handleUpdateCue(idx, { label: e.target.value })}
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          max={draft.audio.durationSec}
+                          className="input-pill tabular"
+                          value={cue.timeSec}
+                          aria-label={`Cue time ${idx + 1}`}
+                          onChange={(e) =>
+                            handleUpdateCue(idx, { timeSec: Number(e.target.value) || 0 })
+                          }
+                        />
+                      </div>
                       <input
                         type="text"
-                        className="input-pill tabular"
-                        value={cue.label}
-                        aria-label={`Cue label ${idx + 1}`}
-                        onChange={(e) => handleUpdateCue(idx, { label: e.target.value })}
+                        className="input-pill"
+                        value={cue.text}
+                        aria-label={`Cue text ${idx + 1}`}
+                        onChange={(e) => handleUpdateCue(idx, { text: e.target.value })}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="liquid-glass-circle icon-circle-sm"
+                      onClick={() => handleRemoveCue(idx)}
+                      aria-label={`Remove cue ${idx + 1}`}
+                      title="Remove cue"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                ))}
+                <div>
+                  <button
+                    type="button"
+                    className="liquid-glass btn-glass-pill"
+                    onClick={handleAddCue}
+                  >
+                    <Plus size={13} />
+                    <span>Add Cue</span>
+                  </button>
+                </div>
+              </div>
+            </SmoothCollapse>
+          </div>
+
+          {/* AI Provenance Stack Editor */}
+          <div className="liquid-glass builder-details">
+            <button
+              type="button"
+              className="accordion-trigger"
+              aria-expanded={provenanceOpen}
+              onClick={() => setProvenanceOpen((o) => !o)}
+            >
+              <span className="field-label">AI Provenance Stack ({draft.provenance.length})</span>
+              <ChevronDown size={15} className="accordion-chevron" aria-hidden="true" />
+            </button>
+            <SmoothCollapse open={provenanceOpen} exitMs={200}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 10 }}>
+                {draft.provenance.map((step, idx) => (
+                  <div key={idx} className="builder-row-with-remove">
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1 }}>
+                      <div className="form-grid-2">
+                        <input
+                          type="text"
+                          className="input-pill"
+                          value={step.layer}
+                          aria-label={`Provenance layer ${idx + 1}`}
+                          placeholder="Layer"
+                          onChange={(e) => handleUpdateProvenance(idx, { layer: e.target.value })}
+                        />
+                        <input
+                          type="text"
+                          className="input-pill"
+                          value={step.models}
+                          aria-label={`Provenance models ${idx + 1}`}
+                          placeholder="Models / Tools"
+                          onChange={(e) => handleUpdateProvenance(idx, { models: e.target.value })}
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        className="input-pill"
+                        value={step.direction}
+                        aria-label={`Provenance direction ${idx + 1}`}
+                        placeholder="Creative direction"
+                        onChange={(e) =>
+                          handleUpdateProvenance(idx, { direction: e.target.value })
+                        }
                       />
                       <input
-                        type="number"
-                        min={0}
-                        max={draft.audio.durationSec}
-                        className="input-pill tabular"
-                        value={cue.timeSec}
-                        aria-label={`Cue time ${idx + 1}`}
+                        type="text"
+                        className="input-pill"
+                        value={step.humanEdit}
+                        aria-label={`Provenance human edit ${idx + 1}`}
+                        placeholder="Human post-production edit"
                         onChange={(e) =>
-                          handleUpdateCue(idx, { timeSec: Number(e.target.value) || 0 })
+                          handleUpdateProvenance(idx, { humanEdit: e.target.value })
                         }
                       />
                     </div>
-                    <input
-                      type="text"
-                      className="input-pill"
-                      value={cue.text}
-                      aria-label={`Cue text ${idx + 1}`}
-                      onChange={(e) => handleUpdateCue(idx, { text: e.target.value })}
-                    />
+                    <button
+                      type="button"
+                      className="liquid-glass-circle icon-circle-sm"
+                      onClick={() => handleRemoveProvenance(idx)}
+                      aria-label={`Remove provenance step ${idx + 1}`}
+                      title="Remove provenance step"
+                    >
+                      <Trash2 size={12} />
+                    </button>
                   </div>
                 ))}
+                <div>
+                  <button
+                    type="button"
+                    className="liquid-glass btn-glass-pill"
+                    onClick={handleAddProvenance}
+                  >
+                    <Plus size={13} />
+                    <span>Add AI Layer</span>
+                  </button>
+                </div>
               </div>
             </SmoothCollapse>
           </div>
@@ -637,7 +1035,11 @@ export function DropBuilderDrawer({
             className="btn-white-pill"
             onClick={() => {
               onSaveRelease(draft);
-              onNotify(`Saved "${draft.title}" to your local Studio Catalog.`);
+              onNotify(
+                isSupabaseConfigured
+                  ? `Saved "${draft.title}" to Supabase Studio Catalog.`
+                  : `Saved "${draft.title}" to your local Studio Catalog.`
+              );
               onClose();
             }}
           >

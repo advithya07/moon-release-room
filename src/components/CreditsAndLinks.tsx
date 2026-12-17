@@ -12,6 +12,7 @@ import { SmoothCollapse } from "./SmoothCollapse";
 
 interface CreditsAndLinksProps {
   release: ReleaseItem;
+  onCreateShareUrl?: (mode: "drop" | "review") => Promise<string>;
   onNotify: (msg: string) => void;
 }
 
@@ -23,13 +24,16 @@ const LINK_LABELS: Array<{ key: keyof ReleaseItem["links"]; label: string }> = [
   { key: "discord", label: "Join Studio Discord" },
 ];
 
-export function CreditsAndLinks({ release, onNotify }: CreditsAndLinksProps) {
+export function CreditsAndLinks({ release, onCreateShareUrl, onNotify }: CreditsAndLinksProps) {
   const [inspectAI, setInspectAI] = useState(false);
   const [copiedCredits, setCopiedCredits] = useState(false);
 
   const activeLinks = LINK_LABELS.filter(({ key }) => Boolean(release.links[key]?.trim()));
 
-  const buildSmartUrl = () => {
+  const buildSmartUrl = async () => {
+    if (onCreateShareUrl) {
+      return onCreateShareUrl("drop");
+    }
     const { release: safeRelease } = sanitizeReleaseForShare(release);
     const token = encodeSharePayload({ release: safeRelease });
     return `${window.location.origin}${window.location.pathname}#drop=${token}`;
@@ -142,7 +146,11 @@ export function CreditsAndLinks({ release, onNotify }: CreditsAndLinksProps) {
           <button
             type="button"
             className="liquid-glass btn-glass-pill"
-            onClick={() => void handleCopy(buildSmartUrl(), "Copied shareable release link.")}
+            onClick={() => {
+              void buildSmartUrl().then((url) =>
+                handleCopy(url, "Copied shareable release link.")
+              );
+            }}
           >
             <Link2 size={14} />
             <span>Copy Smart Link</span>
@@ -151,12 +159,14 @@ export function CreditsAndLinks({ release, onNotify }: CreditsAndLinksProps) {
           <button
             type="button"
             className="liquid-glass btn-glass-pill"
-            onClick={() =>
-              void handleCopy(
-                buildEmbedSnippet(release, buildSmartUrl()),
-                "Copied responsive iframe embed code."
-              )
-            }
+            onClick={() => {
+              void buildSmartUrl().then((url) =>
+                handleCopy(
+                  buildEmbedSnippet(release, url),
+                  "Copied responsive iframe embed code."
+                )
+              );
+            }}
           >
             <Code2 size={14} />
             <span>Copy Embed Code</span>

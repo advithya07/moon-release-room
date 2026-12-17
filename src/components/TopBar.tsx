@@ -8,6 +8,7 @@ interface TopBarProps {
   onSelectRelease: (id: string) => void;
   onChangeMode: (mode: StudioMode) => void;
   onNavigateSection: (sectionId: string) => void;
+  onReturnHome: () => void;
   onOpenBuilder: () => void;
   onOpenPressKit: () => void;
 }
@@ -19,6 +20,7 @@ export function TopBar({
   onSelectRelease,
   onChangeMode,
   onNavigateSection,
+  onReturnHome,
   onOpenBuilder,
   onOpenPressKit,
 }: TopBarProps) {
@@ -34,9 +36,9 @@ export function TopBar({
             className="brand-mark"
             onClick={() => {
               onChangeMode("premiere");
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              onReturnHome();
             }}
-            title="Return to top"
+            title="Clear open panels and return to hero"
           >
             <svg
               viewBox="0 0 24 24"

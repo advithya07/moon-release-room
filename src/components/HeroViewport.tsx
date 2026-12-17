@@ -22,6 +22,7 @@ interface HeroViewportProps {
   onOpenBuilder: () => void;
   onOpenPressKit: () => void;
   onNavigateSection: (sectionId: string) => void;
+  onReturnHome: () => void;
 }
 
 export function HeroViewport({
@@ -41,6 +42,7 @@ export function HeroViewport({
   onOpenBuilder,
   onOpenPressKit,
   onNavigateSection,
+  onReturnHome,
 }: HeroViewportProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const miniWaveRef = useRef<HTMLCanvasElement | null>(null);
@@ -205,6 +207,7 @@ export function HeroViewport({
         onSelectRelease={onSelectRelease}
         onChangeMode={onChangeMode}
         onNavigateSection={onNavigateSection}
+        onReturnHome={onReturnHome}
         onOpenBuilder={onOpenBuilder}
         onOpenPressKit={onOpenPressKit}
       />

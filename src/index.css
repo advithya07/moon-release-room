@@ -865,7 +865,7 @@ button {
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .workspace-card,
   .card-cinema,
   .card-review,
@@ -873,7 +873,7 @@ button {
   .card-catalog {
     left: 12px;
     right: 12px;
-    top: 84px;
+    top: 114px;
     bottom: 12px;
     width: auto;
     height: auto;
@@ -1987,6 +1987,23 @@ button:focus-visible {
   gap: 12px;
 }
 
+.form-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.builder-row-with-remove {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.builder-row-with-remove > .icon-circle-sm {
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
 .field-group {
   display: flex;
   flex-direction: column;
@@ -2237,7 +2254,8 @@ button:focus-visible {
     padding: 16px;
   }
 
-  .form-grid-2 {
+  .form-grid-2,
+  .form-grid-3 {
     grid-template-columns: 1fr;
   }
 }

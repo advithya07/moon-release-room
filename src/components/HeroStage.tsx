@@ -73,12 +73,36 @@ export function HeroStage({
 
   const waveCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const cinemaCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const youtubeIframeRef = useRef<HTMLIFrameElement | null>(null);
   const cinemaImgRef = useRef<HTMLImageElement | null>(null);
   const [cinemaImgVersion, setCinemaImgVersion] = useState(0);
   const [cinemaMountVersion, setCinemaMountVersion] = useState(0);
   const currentTimeRef = useRef(currentTime);
   currentTimeRef.current = currentTime;
   const draggingScrubberRef = useRef(false);
+
+  const youtubeActive = stageView === "video" && Boolean(youtubeId) && !forceStoryboard;
+
+  const sendYouTubeCommand = useCallback((func: string, args: unknown[] = []) => {
+    const win = youtubeIframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(JSON.stringify({ event: "command", func, args }), "*");
+  }, []);
+
+  useEffect(() => {
+    if (!youtubeActive) return;
+    sendYouTubeCommand(isPlaying ? "playVideo" : "pauseVideo");
+  }, [youtubeActive, isPlaying, sendYouTubeCommand]);
+
+  const handleStageSeek = useCallback(
+    (sec: number) => {
+      onSeek(sec);
+      if (youtubeActive) {
+        sendYouTubeCommand("seekTo", [Math.max(0, sec), true]);
+      }
+    },
+    [onSeek, youtubeActive, sendYouTubeCommand]
+  );
 
   const setCinemaCanvasRef = useCallback((node: HTMLCanvasElement | null) => {
     if (cinemaCanvasRef.current !== node) {
@@ -298,7 +322,7 @@ export function HeroStage({
     const rect = el.getBoundingClientRect();
     const ratio = rect.width > 0 ? Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) : 0;
     const targetSec = ratio * release.audio.durationSec;
-    onSeek(targetSec);
+    handleStageSeek(targetSec);
     return targetSec;
   };
 
@@ -330,16 +354,16 @@ export function HeroStage({
   const handleScrubberKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "ArrowLeft") {
       e.preventDefault();
-      onSeek(currentTime - 5);
+      handleStageSeek(currentTime - 5);
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      onSeek(currentTime + 5);
+      handleStageSeek(currentTime + 5);
     } else if (e.key === "Home") {
       e.preventDefault();
-      onSeek(0);
+      handleStageSeek(0);
     } else if (e.key === "End") {
       e.preventDefault();
-      onSeek(release.audio.durationSec);
+      handleStageSeek(release.audio.durationSec);
     }
   };
 
@@ -440,7 +464,8 @@ export function HeroStage({
           <div className="cinema-frame">
             {youtubeId && !forceStoryboard ? (
               <iframe
-                src={`https://www.youtube.com/embed/${youtubeId}?rel=0`}
+                ref={youtubeIframeRef}
+                src={`https://www.youtube.com/embed/${youtubeId}?rel=0&enablejsapi=1&playsinline=1`}
                 title={`${release.title} trailer`}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
@@ -490,7 +515,7 @@ export function HeroStage({
           <button
             type="button"
             className="liquid-glass-circle icon-circle-sm"
-            onClick={() => onSeek(currentTime - 5)}
+            onClick={() => handleStageSeek(currentTime - 5)}
             title="Back 5 seconds (J)"
             aria-label="Rewind 5 seconds"
           >
@@ -500,7 +525,7 @@ export function HeroStage({
           <button
             type="button"
             className="liquid-glass-circle icon-circle-sm"
-            onClick={() => onSeek(currentTime + 5)}
+            onClick={() => handleStageSeek(currentTime + 5)}
             title="Forward 5 seconds (L)"
             aria-label="Forward 5 seconds"
           >
