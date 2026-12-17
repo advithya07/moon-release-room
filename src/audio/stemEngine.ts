@@ -187,9 +187,10 @@ export class StudioStemEngine {
     }
   }
 
-  async play(): Promise<void> {
+  async play(options?: { silent?: boolean }): Promise<void> {
     if (this.isPlaying) return;
-    const ctx = this.ensureContext();
+    const silent = Boolean(options?.silent);
+    const ctx = !silent || this.profile.audioUrl ? this.ensureContext() : null;
     this.isPlaying = true;
     this.lastTickMs = performance.now();
     this.syncStepIndex(this.currentTime);
@@ -198,16 +199,26 @@ export class StudioStemEngine {
       if (!this.audioEl) {
         this.attachAudioElement(this.profile.audioUrl, ctx, true);
       }
-      if (!this.audioEl) return;
+      const el = this.audioEl;
+      if (!el) return;
       try {
-        await this.audioEl.play();
+        await el.play();
+        if (!this.isPlaying || this.audioEl !== el) {
+          el.pause();
+          return;
+        }
       } catch {
         // Retry once without crossOrigin in case the remote audio host omits CORS headers
         if (this.audioEl?.crossOrigin) {
           this.cleanupAudioElement();
           this.attachAudioElement(this.profile.audioUrl, ctx, false);
+          const fallbackEl = this.audioEl;
           try {
-            await this.audioEl?.play();
+            await fallbackEl?.play();
+            if (!this.isPlaying || this.audioEl !== fallbackEl) {
+              fallbackEl?.pause();
+              return;
+            }
           } catch {
             this.pause();
             this.onError?.("Browser blocked or could not play the audio URL.");
@@ -221,7 +232,7 @@ export class StudioStemEngine {
           return;
         }
       }
-    } else if (ctx) {
+    } else if (!silent && ctx && this.profile.chords.length > 0) {
       const beatMs = (60 / Math.max(40, this.profile.bpm || 84)) * 1000;
       const stepMs = beatMs / 2;
       this.triggerStep();
@@ -248,7 +259,7 @@ export class StudioStemEngine {
           ? this.audioEl.duration
           : this.profile.durationSec;
 
-      if (this.currentTime >= maxDur) {
+      if (maxDur > 0 && this.currentTime >= maxDur) {
         this.currentTime = maxDur;
         this.onTimeUpdate?.(this.currentTime);
         this.pause();
@@ -286,7 +297,7 @@ export class StudioStemEngine {
     el.currentTime = this.currentTime;
     el.addEventListener("loadedmetadata", () => {
       if (Number.isFinite(el.duration) && el.duration > 0) {
-        this.onDurationChange?.(Math.round(el.duration));
+        this.onDurationChange?.(Math.max(1, Math.round(el.duration)));
       }
     });
     el.addEventListener("ended", () => {
@@ -327,7 +338,7 @@ export class StudioStemEngine {
       this.audioEl && Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0
         ? this.audioEl.duration
         : this.profile.durationSec;
-    const clamped = Math.max(0, Math.min(maxDur, timeSec));
+    const clamped = maxDur > 0 ? Math.max(0, Math.min(maxDur, timeSec)) : Math.max(0, timeSec);
     this.currentTime = clamped;
     this.lastTickMs = performance.now();
     this.syncStepIndex(clamped);
@@ -345,27 +356,29 @@ export class StudioStemEngine {
     return this.isPlaying;
   }
 
-  getFrequencyBars(count: number): number[] {
-    if (!this.analyser || !this.isPlaying) {
+  getFrequencyBars(count: number, externalPlaying = false): number[] {
+    if (!this.isPlaying && !externalPlaying) {
       return new Array(count).fill(0.12);
     }
-    const data = new Uint8Array(this.analyser.frequencyBinCount);
-    this.analyser.getByteFrequencyData(data);
-    const result: number[] = [];
-    const stride = Math.max(1, Math.floor(data.length / count));
-    let energy = 0;
-    for (let i = 0; i < count; i++) {
-      const val = data[Math.min(data.length - 1, i * stride)] / 255;
-      energy += val;
-      result.push(Math.max(0.1, Math.min(1, val * 1.35)));
+    if (this.analyser && this.isPlaying) {
+      const data = new Uint8Array(this.analyser.frequencyBinCount);
+      this.analyser.getByteFrequencyData(data);
+      const result: number[] = [];
+      const stride = Math.max(1, Math.floor(data.length / count));
+      let energy = 0;
+      for (let i = 0; i < count; i++) {
+        const val = data[Math.min(data.length - 1, i * stride)] / 255;
+        energy += val;
+        result.push(Math.max(0.1, Math.min(1, val * 1.35)));
+      }
+      if (energy >= 0.02) {
+        return result;
+      }
     }
-    if (energy < 0.02) {
-      const t = performance.now() / 320;
-      return Array.from({ length: count }, (_, i) =>
-        Math.max(0.14, 0.25 + 0.35 * Math.abs(Math.sin(t + i * 0.45)))
-      );
-    }
-    return result;
+    const t = performance.now() / 320;
+    return Array.from({ length: count }, (_, i) =>
+      Math.max(0.14, 0.25 + 0.35 * Math.abs(Math.sin(t + i * 0.45)))
+    );
   }
 
   private triggerStep(): void {

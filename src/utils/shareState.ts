@@ -10,6 +10,15 @@ export function formatTimecode(seconds: number, withTenths = false): string {
   return `${base}.${tenths}`;
 }
 
+export type ReleasePlaybackSource = "audio" | "youtube" | "stems" | "none";
+
+export function getReleasePlaybackSource(release: ReleaseItem): ReleasePlaybackSource {
+  if (release.audio.audioUrl?.trim()) return "audio";
+  if (extractYouTubeId(release.youtubeUrl)) return "youtube";
+  if (release.audio.durationSec > 0 && release.audio.chords.length > 0) return "stems";
+  return "none";
+}
+
 export function extractYouTubeId(rawUrl?: string): string | null {
   if (!rawUrl) return null;
   const trimmed = rawUrl.trim();

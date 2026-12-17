@@ -37,6 +37,7 @@ import {
   extractYouTubeId,
   formatReviewMarkdown,
   formatTimecode,
+  getReleasePlaybackSource,
   sanitizeReleaseForShare,
 } from "./utils/shareState";
 
@@ -244,10 +245,14 @@ export function App() {
   const [currentTime, setCurrentTime] = useState(0);
   const [draftTimestamp, setDraftTimestamp] = useState(0);
   const [stemMix, setStemMix] = useState<StemMixState>(DEFAULT_STEM_MIX);
+  const [forceStoryboard, setForceStoryboard] = useState(false);
+  const [seekSignal, setSeekSignal] = useState<{ seq: number; sec: number }>({ seq: 0, sec: 0 });
 
   const engineRef = useRef<StudioStemEngine | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const prevReleaseIdRef = useRef<string>(activeReleaseId);
+  const prevYoutubeIdRef = useRef<string | null>(null);
+  const prevPlaybackSourceRef = useRef<string>("stems");
 
   const notify = useCallback((message: string) => {
     setRenderedToast(message);
@@ -400,6 +405,11 @@ export function App() {
     () => releases.find((r) => r.id === activeReleaseId) ?? releases[0],
     [releases, activeReleaseId]
   );
+  const playbackSource = useMemo(() => getReleasePlaybackSource(activeRelease), [activeRelease]);
+  const activeYoutubeId = useMemo(
+    () => extractYouTubeId(activeRelease.youtubeUrl),
+    [activeRelease.youtubeUrl]
+  );
 
   // Persist custom releases and pins locally as instant cache / offline fallback
   useEffect(() => {
@@ -451,20 +461,51 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Update audio profile: reset position only when switching between releases
+  // Update audio profile and stage mode when active release or its media source changes
   useEffect(() => {
     if (!engineRef.current) return;
     const switchingRelease = prevReleaseIdRef.current !== activeRelease.id;
+    const ytChanged = prevYoutubeIdRef.current !== activeYoutubeId;
+    const sourceChanged = prevPlaybackSourceRef.current !== playbackSource;
+
     prevReleaseIdRef.current = activeRelease.id;
+    prevYoutubeIdRef.current = activeYoutubeId;
+    prevPlaybackSourceRef.current = playbackSource;
+
     engineRef.current.setProfile(activeRelease.audio, !switchingRelease);
+
     if (switchingRelease) {
       setIsPlaying(false);
       setCurrentTime(0);
       setDraftTimestamp(0);
       setInlinePinOpen(false);
-      setStageView(extractYouTubeId(activeRelease.youtubeUrl) ? "video" : "audio");
+      setForceStoryboard(false);
+      setStageView(activeYoutubeId ? "video" : "audio");
+    } else if (ytChanged || sourceChanged) {
+      if (playbackSource === "youtube" && isPlaying) {
+        engineRef.current.pause();
+        setIsPlaying(false);
+      }
+      if (activeYoutubeId) {
+        setStageView("video");
+        setForceStoryboard(false);
+      } else if (playbackSource === "audio" || playbackSource === "none") {
+        setStageView("audio");
+      }
     }
-  }, [activeRelease.id, activeRelease.audio, activeRelease.youtubeUrl]);
+  }, [activeRelease.id, activeRelease.audio, activeYoutubeId, playbackSource, isPlaying]);
+
+  // Pause YouTube playback if Cinema closes while YouTube is the active audio/video source
+  useEffect(() => {
+    if (
+      playbackSource === "youtube" &&
+      !forceStoryboard &&
+      isPlaying &&
+      !openPanels.includes("cinema")
+    ) {
+      setIsPlaying(false);
+    }
+  }, [openPanels, playbackSource, forceStoryboard, isPlaying]);
 
   useEffect(() => {
     engineRef.current?.setMix(stemMix);
@@ -488,6 +529,36 @@ export function App() {
 
   const handleTogglePlay = useCallback(() => {
     const engine = engineRef.current;
+    if (playbackSource === "none") {
+      engine?.pause();
+      setIsPlaying(false);
+      notify("Add a YouTube link or upload an audio track in Drop Builder to play this drop.");
+      setBuilderOpen(true);
+      return;
+    }
+
+    if (playbackSource === "youtube") {
+      if (!forceStoryboard) {
+        if (isPlaying) {
+          setIsPlaying(false);
+        } else {
+          setStageView("video");
+          showPanel("cinema");
+          setIsPlaying(true);
+        }
+        return;
+      }
+      if (!engine) return;
+      if (isPlaying) {
+        engine.pause();
+        setIsPlaying(false);
+      } else {
+        void engine.play({ silent: true });
+        setIsPlaying(true);
+      }
+      return;
+    }
+
     if (!engine) return;
     if (isPlaying) {
       engine.pause();
@@ -496,12 +567,63 @@ export function App() {
       void engine.play();
       setIsPlaying(true);
     }
-  }, [isPlaying]);
+  }, [isPlaying, playbackSource, forceStoryboard, showPanel, notify]);
 
-  const handleSeek = useCallback((sec: number) => {
-    engineRef.current?.seek(sec);
-    setDraftTimestamp(Math.max(0, sec));
+  const handleSeek = useCallback(
+    (sec: number) => {
+      const maxDur = activeRelease.audio.durationSec;
+      const clamped = maxDur > 0 ? Math.max(0, Math.min(maxDur, sec)) : Math.max(0, sec);
+      engineRef.current?.seek(clamped);
+      setCurrentTime(clamped);
+      setDraftTimestamp(clamped);
+      setSeekSignal((prev) => ({ seq: prev.seq + 1, sec: clamped }));
+    },
+    [activeRelease.audio.durationSec]
+  );
+
+  const handleYouTubeTime = useCallback(
+    (sec: number) => {
+      if (playbackSource === "youtube" && !forceStoryboard) {
+        setCurrentTime(sec);
+      }
+    },
+    [playbackSource, forceStoryboard]
+  );
+
+  const handleYouTubeState = useCallback(
+    (playing: boolean, ended?: boolean) => {
+      if (playbackSource !== "youtube" || forceStoryboard) return;
+      setIsPlaying(playing);
+      if (ended) {
+        setCurrentTime(0);
+        setDraftTimestamp(0);
+      }
+    },
+    [playbackSource, forceStoryboard]
+  );
+
+  const handleYouTubeDuration = useCallback((durationSec: number) => {
+    if (durationSec <= 0) return;
+    setReleases((prev) =>
+      prev.map((rel) =>
+        rel.id === prevReleaseIdRef.current && rel.audio.durationSec <= 0
+          ? {
+              ...rel,
+              runtimeLabel: formatTimecode(durationSec),
+              audio: { ...rel.audio, durationSec },
+            }
+          : rel
+      )
+    );
   }, []);
+
+  const handleToggleStoryboard = useCallback(() => {
+    if (playbackSource === "youtube" && isPlaying) {
+      engineRef.current?.pause();
+      setIsPlaying(false);
+    }
+    setForceStoryboard((prev) => !prev);
+  }, [playbackSource, isPlaying]);
 
   const handleToggleStem = (id: "chords" | "melody" | "texture") => {
     setStemMix((prev) => ({
@@ -773,8 +895,12 @@ export function App() {
               mode={mode}
               stageView={stageView}
               onStageViewChange={setStageView}
+              forceStoryboard={forceStoryboard}
+              onToggleStoryboard={handleToggleStoryboard}
+              playbackSource={playbackSource}
               isPlaying={isPlaying}
               currentTime={currentTime}
+              seekSignal={seekSignal}
               stemMix={stemMix}
               pins={activePins}
               engineRef={engineRef}
@@ -789,6 +915,9 @@ export function App() {
               onTogglePinStatus={handleTogglePinStatus}
               onTogglePlay={handleTogglePlay}
               onSeek={handleSeek}
+              onYouTubeTime={handleYouTubeTime}
+              onYouTubeState={handleYouTubeState}
+              onYouTubeDuration={handleYouTubeDuration}
               onToggleStem={handleToggleStem}
               onSoloStem={handleSoloStem}
               onStemVolume={handleStemVolume}

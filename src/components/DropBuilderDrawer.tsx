@@ -111,15 +111,6 @@ function probeAudioDuration(url: string): Promise<number | null> {
   });
 }
 
-const BLANK_CHORDS = [
-  [185.0, 220.0, 277.18, 329.63],
-  [146.83, 220.0, 277.18, 329.63],
-  [164.81, 246.94, 311.13, 369.99],
-  [138.59, 207.65, 246.94, 329.63],
-];
-
-const BLANK_MELODY = [554.37, 493.88, 440.0, 369.99, 440.0, 493.88, 659.25, 554.37];
-
 const BLANK_STEMS = [
   { id: "chords" as const, label: "Chords", detail: "Warm pad harmony" },
   { id: "melody" as const, label: "Melody", detail: "Lead motif" },
@@ -239,7 +230,6 @@ export function DropBuilderDrawer({
     try {
       const objectUrl = URL.createObjectURL(file);
       const detectedSec = await probeAudioDuration(objectUrl);
-      URL.revokeObjectURL(objectUrl);
 
       const ext = file.name.split(".").pop()?.toLowerCase() || "mp3";
       const uploadedUrl = await uploadAssetToStorage(
@@ -250,11 +240,11 @@ export function DropBuilderDrawer({
         file.type || "audio/mpeg"
       );
 
-      if (!uploadedUrl) {
-        onNotify("Cloud storage unavailable. Paste a hosted MP3/WAV URL instead.");
-        return;
+      if (uploadedUrl) {
+        URL.revokeObjectURL(objectUrl);
       }
 
+      const finalAudioUrl = uploadedUrl || objectUrl;
       const nextDuration = detectedSec ?? draft.audio.durationSec;
       const nextRuntime = detectedSec ? formatTimecode(detectedSec) : draft.runtimeLabel;
       pushLive({
@@ -262,11 +252,15 @@ export function DropBuilderDrawer({
         runtimeLabel: nextRuntime,
         audio: {
           ...draft.audio,
-          audioUrl: uploadedUrl,
+          audioUrl: finalAudioUrl,
           durationSec: nextDuration,
         },
       });
-      onNotify(`Uploaded ${file.name} to Supabase Storage (${nextRuntime}).`);
+      onNotify(
+        uploadedUrl
+          ? `Uploaded ${file.name} to Supabase Storage (${nextRuntime || "ready"}).`
+          : `Loaded ${file.name} locally for this session (cloud storage unavailable).`
+      );
     } catch {
       onNotify("Could not upload that audio file. Try an MP3, WAV, or OGG under 50 MB.");
     } finally {
@@ -312,8 +306,8 @@ export function DropBuilderDrawer({
         durationSec: 0,
         bpm: 0,
         musicalKey: "",
-        chords: BLANK_CHORDS.map((c) => [...c]),
-        melody: [...BLANK_MELODY],
+        chords: [],
+        melody: [],
         audioUrl: undefined,
       },
       stems: BLANK_STEMS.map((s) => ({ ...s })),
@@ -724,10 +718,10 @@ export function DropBuilderDrawer({
             <div className="field-label-row">
               <InfoTip
                 label="Audio Source & Stem Synth"
-                text="Optional MP3 or WAV audio file. Leave blank to use the built-in 3-stem synthesizer so listeners can solo and mix layers."
+                text="Optional MP3 or WAV audio file. Leave blank on YouTube drops to play the video soundtrack, or use the built-in 3-stem synth on studio demos."
               />
               <label className="field-label" htmlFor="builder-audio-url">
-                External Audio URL or Upload File (blank uses live Stem Synth)
+                External Audio URL or Upload File (optional)
               </label>
             </div>
             <div style={{ display: "flex", gap: 8 }}>

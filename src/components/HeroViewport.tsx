@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useRef } from "react";
-import { Film, MessageSquareText, Pause, Play, Share2 } from "lucide-react";
+import { Film, MessageSquareText, Pause, Play, Plus, Share2 } from "lucide-react";
 import type { StudioStemEngine } from "../audio/stemEngine";
 import type { ReleaseItem, StudioMode } from "../types/release";
-import { formatTimecode } from "../utils/shareState";
+import { formatTimecode, getReleasePlaybackSource } from "../utils/shareState";
 import { TopBar } from "./TopBar";
 
 interface HeroViewportProps {
@@ -87,7 +87,8 @@ export function HeroViewport({
     ctx.clearRect(0, 0, width, height);
 
     const barCount = 18;
-    const bars = engineRef.current?.getFrequencyBars(barCount) ?? new Array(barCount).fill(0.18);
+    const bars =
+      engineRef.current?.getFrequencyBars(barCount, isPlaying) ?? new Array(barCount).fill(0.18);
     const gap = 2;
     const barW = Math.max(2, (width - gap * (barCount - 1)) / barCount);
     const progressRatio =
@@ -255,31 +256,70 @@ export function HeroViewport({
           );
         })()}
 
-        <div className="hero-capsule-wrap">
-          <div className="liquid-glass hero-capsule">
-            <div className="hero-capsule-meta">
-              <canvas ref={miniWaveRef} className="hero-mini-wave" aria-hidden="true" />
-              <div className="hero-capsule-text">
-                <span className="hero-capsule-title">{activeRelease.kind}</span>
-                <span className="hero-capsule-sub">
-                  {formatTimecode(currentTime)} / {formatTimecode(activeRelease.audio.durationSec)}
-                  {activeRelease.audio.musicalKey.trim()
-                    ? ` · ${activeRelease.audio.musicalKey.trim()}`
-                    : ""}
-                </span>
+        {(() => {
+          const playbackSource = getReleasePlaybackSource(activeRelease);
+          const capsuleTitle =
+            playbackSource === "youtube"
+              ? "YouTube Screening"
+              : playbackSource === "audio"
+                ? "Audio Track"
+                : playbackSource === "none"
+                  ? "No Media Attached"
+                  : activeRelease.kind;
+          const capsuleSub =
+            playbackSource === "none"
+              ? "Add YouTube or audio in Drop Builder"
+              : playbackSource === "youtube"
+                ? `${formatTimecode(currentTime)} / ${formatTimecode(activeRelease.audio.durationSec)}`
+                : `${formatTimecode(currentTime)} / ${formatTimecode(activeRelease.audio.durationSec)}${
+                    activeRelease.audio.musicalKey.trim()
+                      ? ` · ${activeRelease.audio.musicalKey.trim()}`
+                      : ""
+                  }`;
+          const ctaLabel =
+            playbackSource === "none"
+              ? "Add Media"
+              : playbackSource === "youtube"
+                ? isPlaying
+                  ? "Pause Video"
+                  : "Play Video"
+                : playbackSource === "audio"
+                  ? isPlaying
+                    ? "Pause Audio"
+                    : "Play Audio"
+                  : isPlaying
+                    ? "Pause Stems"
+                    : "Play Stems";
+
+          return (
+            <div className="hero-capsule-wrap">
+              <div className="liquid-glass hero-capsule">
+                <div className="hero-capsule-meta">
+                  <canvas ref={miniWaveRef} className="hero-mini-wave" aria-hidden="true" />
+                  <div className="hero-capsule-text">
+                    <span className="hero-capsule-title">{capsuleTitle}</span>
+                    <span className="hero-capsule-sub">{capsuleSub}</span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="btn-white-pill hero-play-cta"
+                  onClick={onTogglePlay}
+                >
+                  {playbackSource === "none" ? (
+                    <Plus size={15} />
+                  ) : isPlaying ? (
+                    <Pause size={15} />
+                  ) : (
+                    <Play size={15} />
+                  )}
+                  <span>{ctaLabel}</span>
+                </button>
               </div>
             </div>
-
-            <button
-              type="button"
-              className="btn-white-pill hero-play-cta"
-              onClick={onTogglePlay}
-            >
-              {isPlaying ? <Pause size={15} /> : <Play size={15} />}
-              <span>{isPlaying ? "Pause Stems" : "Play Stems"}</span>
-            </button>
-          </div>
-        </div>
+          );
+        })()}
       </div>
 
       <div className="hero-circle-row" aria-label="Quick studio actions">

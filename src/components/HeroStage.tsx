@@ -14,7 +14,11 @@ import {
 } from "lucide-react";
 import type { ReleaseItem, ReviewCategory, ReviewPin, StudioMode } from "../types/release";
 import type { StemMixState, StudioStemEngine } from "../audio/stemEngine";
-import { extractYouTubeId, formatTimecode } from "../utils/shareState";
+import {
+  extractYouTubeId,
+  formatTimecode,
+  type ReleasePlaybackSource,
+} from "../utils/shareState";
 import { SmoothCollapse } from "./SmoothCollapse";
 import { InfoTip } from "./InfoTip";
 
@@ -23,8 +27,12 @@ interface HeroStageProps {
   mode: StudioMode;
   stageView: "audio" | "video";
   onStageViewChange: (view: "audio" | "video") => void;
+  forceStoryboard: boolean;
+  onToggleStoryboard: () => void;
+  playbackSource: ReleasePlaybackSource;
   isPlaying: boolean;
   currentTime: number;
+  seekSignal: { seq: number; sec: number };
   stemMix: StemMixState;
   pins: ReviewPin[];
   engineRef: React.MutableRefObject<StudioStemEngine | null>;
@@ -36,6 +44,9 @@ interface HeroStageProps {
   onTogglePinStatus: (id: string) => void;
   onTogglePlay: () => void;
   onSeek: (timeSec: number) => void;
+  onYouTubeTime: (timeSec: number) => void;
+  onYouTubeState: (playing: boolean, ended?: boolean) => void;
+  onYouTubeDuration: (durationSec: number) => void;
   onToggleStem: (stemId: "chords" | "melody" | "texture") => void;
   onSoloStem: (stemId: "chords" | "melody" | "texture") => void;
   onStemVolume: (stemId: "chords" | "melody" | "texture", volume: number) => void;
@@ -48,8 +59,12 @@ export function HeroStage({
   mode,
   stageView,
   onStageViewChange,
+  forceStoryboard,
+  onToggleStoryboard,
+  playbackSource,
   isPlaying,
   currentTime,
+  seekSignal,
   stemMix,
   pins,
   engineRef,
@@ -61,12 +76,14 @@ export function HeroStage({
   onTogglePinStatus,
   onTogglePlay,
   onSeek,
+  onYouTubeTime,
+  onYouTubeState,
+  onYouTubeDuration,
   onToggleStem,
   onSoloStem,
   onStemVolume,
 }: HeroStageProps) {
   const youtubeId = extractYouTubeId(release.youtubeUrl);
-  const [forceStoryboard, setForceStoryboard] = useState(false);
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
   const [pinCategory, setPinCategory] = useState<ReviewCategory>("Visuals");
   const [pinAuthor, setPinAuthor] = useState("Advithya");
@@ -80,7 +97,14 @@ export function HeroStage({
   const [cinemaMountVersion, setCinemaMountVersion] = useState(0);
   const currentTimeRef = useRef(currentTime);
   currentTimeRef.current = currentTime;
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
   const draggingScrubberRef = useRef(false);
+
+  const ytReadyRef = useRef(false);
+  const lastYtStateRef = useRef<boolean | null>(null);
+  const pendingSeekRef = useRef<number | null>(null);
+  const ytListenTimerRef = useRef<number | null>(null);
 
   const youtubeActive = stageView === "video" && Boolean(youtubeId) && !forceStoryboard;
 
@@ -89,6 +113,122 @@ export function HeroStage({
     if (!win) return;
     win.postMessage(JSON.stringify({ event: "command", func, args }), "*");
   }, []);
+
+  const startYouTubeListening = useCallback(() => {
+    const win = youtubeIframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
+    if (ytListenTimerRef.current !== null) {
+      window.clearTimeout(ytListenTimerRef.current);
+    }
+    ytListenTimerRef.current = window.setTimeout(() => {
+      if (!ytReadyRef.current) {
+        youtubeIframeRef.current?.contentWindow?.postMessage(
+          JSON.stringify({ event: "listening", id: 1, channel: "widget" }),
+          "*"
+        );
+      }
+    }, 260);
+  }, []);
+
+  useEffect(() => {
+    ytReadyRef.current = false;
+    lastYtStateRef.current = null;
+    pendingSeekRef.current = null;
+    return () => {
+      if (ytListenTimerRef.current !== null) {
+        window.clearTimeout(ytListenTimerRef.current);
+        ytListenTimerRef.current = null;
+      }
+    };
+  }, [youtubeId, youtubeActive]);
+
+  useEffect(() => {
+    if (!youtubeActive) return;
+
+    const onMessage = (e: MessageEvent) => {
+      const iframeWin = youtubeIframeRef.current?.contentWindow;
+      if (iframeWin && e.source !== iframeWin) return;
+      if (
+        !iframeWin &&
+        e.origin !== "https://www.youtube.com" &&
+        e.origin !== "https://www.youtube-nocookie.com"
+      ) {
+        return;
+      }
+      if (typeof e.data !== "string" || !e.data.startsWith("{")) return;
+
+      let parsed: { event?: string; info?: unknown };
+      try {
+        parsed = JSON.parse(e.data) as { event?: string; info?: unknown };
+      } catch {
+        return;
+      }
+
+      if (parsed.event === "onReady" || (parsed.event === "infoDelivery" && !ytReadyRef.current)) {
+        const firstReady = !ytReadyRef.current;
+        ytReadyRef.current = true;
+        if (firstReady) {
+          sendYouTubeCommand(release.audio.audioUrl ? "mute" : "unMute");
+          const seekTarget = pendingSeekRef.current ?? (currentTimeRef.current > 0.4 ? currentTimeRef.current : null);
+          pendingSeekRef.current = null;
+          if (seekTarget !== null) {
+            sendYouTubeCommand("seekTo", [Math.max(0, seekTarget), true]);
+          }
+          if (isPlayingRef.current) {
+            lastYtStateRef.current = true;
+            sendYouTubeCommand("playVideo");
+          }
+        }
+      }
+
+      const infoObj =
+        typeof parsed.info === "object" && parsed.info !== null
+          ? (parsed.info as { currentTime?: unknown; duration?: unknown; playerState?: unknown })
+          : null;
+
+      if (infoObj && typeof infoObj.duration === "number" && infoObj.duration > 0) {
+        onYouTubeDuration(Math.round(infoObj.duration));
+      }
+
+      if (
+        infoObj &&
+        typeof infoObj.currentTime === "number" &&
+        Number.isFinite(infoObj.currentTime) &&
+        !draggingScrubberRef.current
+      ) {
+        onYouTubeTime(infoObj.currentTime);
+      }
+
+      const playerState =
+        parsed.event === "onStateChange" && typeof parsed.info === "number"
+          ? parsed.info
+          : typeof infoObj?.playerState === "number"
+            ? infoObj.playerState
+            : null;
+
+      if (playerState === 1) {
+        lastYtStateRef.current = true;
+        onYouTubeState(true);
+      } else if (playerState === 2) {
+        lastYtStateRef.current = false;
+        onYouTubeState(false);
+      } else if (playerState === 0) {
+        lastYtStateRef.current = false;
+        onYouTubeState(false, true);
+      }
+    };
+
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [
+    youtubeActive,
+    release.audio.audioUrl,
+    sendYouTubeCommand,
+    onYouTubeTime,
+    onYouTubeState,
+    onYouTubeDuration,
+  ]);
 
   useEffect(() => {
     const engine = engineRef.current;
@@ -103,18 +243,28 @@ export function HeroStage({
 
   useEffect(() => {
     if (!youtubeActive) return;
+    if (lastYtStateRef.current === isPlaying) return;
+    lastYtStateRef.current = isPlaying;
     sendYouTubeCommand(release.audio.audioUrl ? "mute" : "unMute");
     sendYouTubeCommand(isPlaying ? "playVideo" : "pauseVideo");
   }, [youtubeActive, isPlaying, release.audio.audioUrl, sendYouTubeCommand]);
 
+  const lastSeekSeqRef = useRef(seekSignal.seq);
+  useEffect(() => {
+    if (seekSignal.seq === lastSeekSeqRef.current) return;
+    lastSeekSeqRef.current = seekSignal.seq;
+    if (!youtubeActive) return;
+    if (!ytReadyRef.current) {
+      pendingSeekRef.current = seekSignal.sec;
+    }
+    sendYouTubeCommand("seekTo", [Math.max(0, seekSignal.sec), true]);
+  }, [seekSignal, youtubeActive, sendYouTubeCommand]);
+
   const handleStageSeek = useCallback(
     (sec: number) => {
       onSeek(sec);
-      if (youtubeActive) {
-        sendYouTubeCommand("seekTo", [Math.max(0, sec), true]);
-      }
     },
-    [onSeek, youtubeActive, sendYouTubeCommand]
+    [onSeek]
   );
 
   const setCinemaCanvasRef = useCallback((node: HTMLCanvasElement | null) => {
@@ -125,7 +275,6 @@ export function HeroStage({
   }, []);
 
   useEffect(() => {
-    setForceStoryboard(false);
     setSelectedPinId(null);
   }, [release.id]);
 
@@ -184,7 +333,8 @@ export function HeroStage({
     ctx.clearRect(0, 0, width, height);
 
     const barCount = 44;
-    const bars = engineRef.current?.getFrequencyBars(barCount) ?? new Array(barCount).fill(0.14);
+    const bars =
+      engineRef.current?.getFrequencyBars(barCount, isPlaying) ?? new Array(barCount).fill(0.14);
     const gap = 3;
     const barW = Math.max(2, (width - gap * (barCount - 1)) / barCount);
     const progressRatio =
@@ -462,16 +612,18 @@ export function HeroStage({
       <div className="liquid-glass glass-panel">
         <div className="panel-head-row">
           <div className="liquid-glass segmented-strip" role="tablist" aria-label="Stage view">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={stageView === "audio"}
-              className={`seg-btn ${stageView === "audio" ? "is-active" : ""}`}
-              onClick={() => onStageViewChange("audio")}
-            >
-              <Headphones size={14} aria-hidden="true" />
-              <span>Listen + Stems</span>
-            </button>
+            {playbackSource !== "youtube" && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={stageView === "audio"}
+                className={`seg-btn ${stageView === "audio" ? "is-active" : ""}`}
+                onClick={() => onStageViewChange("audio")}
+              >
+                <Headphones size={14} aria-hidden="true" />
+                <span>{playbackSource === "audio" ? "Audio Track" : "Listen + Stems"}</span>
+              </button>
+            )}
             <button
               type="button"
               role="tab"
@@ -495,7 +647,7 @@ export function HeroStage({
                   type="button"
                   className="liquid-glass btn-glass-pill"
                   style={{ padding: "5px 12px", fontSize: "0.75rem" }}
-                  onClick={() => setForceStoryboard((f) => !f)}
+                  onClick={onToggleStoryboard}
                 >
                   {forceStoryboard ? "YouTube Embed" : "Storyboard Mode"}
                 </button>
@@ -524,8 +676,10 @@ export function HeroStage({
           <div className="cinema-frame">
             {youtubeId && !forceStoryboard ? (
               <iframe
+                key={youtubeId}
                 ref={youtubeIframeRef}
-                src={`https://www.youtube.com/embed/${youtubeId}?rel=0&enablejsapi=1&playsinline=1&origin=${encodeURIComponent(window.location.origin)}`}
+                onLoad={startYouTubeListening}
+                src={`https://www.youtube.com/embed/${youtubeId}?rel=0&enablejsapi=1&playsinline=1&widgetid=1&origin=${encodeURIComponent(window.location.origin)}`}
                 title={`${release.title} trailer`}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
@@ -671,7 +825,15 @@ export function HeroStage({
                 Pin Note at {formatTimecode(currentTime, true)} (N)
               </button>
             ) : (
-              <span>{release.audio.audioUrl ? "External Audio Track" : "Studio Stem Synth"}</span>
+              <span>
+                {playbackSource === "audio"
+                  ? "External Audio Track"
+                  : playbackSource === "youtube"
+                    ? "YouTube Screening"
+                    : playbackSource === "stems"
+                      ? "Studio Stem Synth"
+                      : "No Media Attached"}
+              </span>
             )}
             <span>{formatTimecode(release.audio.durationSec)}</span>
           </div>
@@ -777,8 +939,8 @@ export function HeroStage({
           </SmoothCollapse>
         </div>
 
-        {/* 3-Stem Mixer */}
-        {!release.audio.audioUrl && (
+        {/* 3-Stem Mixer (only for built-in multi-stem studio previews) */}
+        {playbackSource === "stems" && (
           <div className="stems-row" aria-label="Interactive audio stems">
             {release.stems.map((stem) => {
               const channel = stemMix[stem.id];
