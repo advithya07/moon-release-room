@@ -57,7 +57,7 @@ export function StudioShelf({ releases, activeReleaseId, onSelect }: StudioShelf
                     textOverflow: "ellipsis",
                   }}
                 >
-                  {rel.title.trim() || "Untitled Drop"}
+                  {rel.title.trim() || "Unnamed"}
                 </div>
                 <div
                   className="tabular"

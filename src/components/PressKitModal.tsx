@@ -126,7 +126,7 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
     setDownloading(true);
     try {
       await downloadPressKitZip(release, cards, window.location.href);
-      onNotify(`Downloaded Press Kit zip for ${release.title.trim() || "Untitled Drop"}.`);
+      onNotify(`Downloaded Press Kit zip for ${release.title.trim() || "Unnamed"}.`);
       onClose();
     } finally {
       setDownloading(false);
@@ -200,7 +200,7 @@ export function PressKitModal({ open, release, onClose, onNotify }: PressKitModa
             <span className="tabular" style={{ fontSize: "0.82rem", color: "var(--fg-soft)" }}>
               {[
                 release.catalogNo.trim(),
-                release.title.trim() || "Untitled Drop",
+                release.title.trim() || "Unnamed",
                 isFilm
                   ? "Ready for YouTube, Reels, Festivals & Press"
                   : "Ready for YouTube, Stories, DSPs & Press",

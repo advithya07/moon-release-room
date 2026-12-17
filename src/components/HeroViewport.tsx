@@ -133,7 +133,7 @@ export function HeroViewport({
 
   const renderHeadline = () => {
     if (!activeRelease.title.trim()) {
-      return <span style={{ opacity: 0.42 }}>Untitled Drop</span>;
+      return <span style={{ opacity: 0.42 }}>Unnamed</span>;
     }
     const word = activeRelease.italicWord?.trim();
     const totalLen = Math.max(1, [...activeRelease.title].length);
@@ -225,7 +225,7 @@ export function HeroViewport({
         <h1
           key={activeRelease.id}
           className={`hero-headline ${headlineSizeClass}`.trim()}
-          aria-label={activeRelease.title.trim() || "Untitled Drop"}
+          aria-label={activeRelease.title.trim() || "Unnamed"}
         >
           {renderHeadline()}
         </h1>

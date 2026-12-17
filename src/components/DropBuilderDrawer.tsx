@@ -297,7 +297,7 @@ export function DropBuilderDrawer({
       id,
       slug: id,
       catalogNo: "",
-      title: "",
+      title: "Unnamed",
       italicWord: "",
       subtitle: "",
       kind: "Short Film + OST",
@@ -1201,7 +1201,7 @@ export function DropBuilderDrawer({
             className="btn-white-pill"
             onClick={() => {
               onSaveRelease(draft);
-              const label = draft.title.trim() || "Untitled Drop";
+              const label = draft.title.trim() || "Unnamed";
               onNotify(
                 isSupabaseConfigured
                   ? `Saved "${label}" to Supabase Studio Catalog.`

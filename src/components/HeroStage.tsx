@@ -429,7 +429,7 @@ export function HeroStage({
             {release.coverUrl.trim() ? (
               <img
                 src={release.coverUrl}
-                alt={`${release.title.trim() || "Untitled Drop"} cover artwork`}
+                alt={`${release.title.trim() || "Unnamed"} cover artwork`}
               />
             ) : (
               <div className="cover-empty-state">

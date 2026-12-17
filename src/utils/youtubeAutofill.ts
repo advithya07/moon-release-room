@@ -631,8 +631,8 @@ export function buildAutoFilledReleaseFromYouTube(
   meta: YouTubeAutoFillMetadata,
   rawYoutubeUrl: string
 ): ReleaseItem {
-  const rawTitle = meta.title?.trim() || draft.title.trim() || "Untitled Drop";
-  const nextTitle = fitAutoFillTitle(rawTitle) || "Untitled Drop";
+  const rawTitle = meta.title?.trim() || draft.title.trim() || "Unnamed";
+  const nextTitle = fitAutoFillTitle(rawTitle) || "Unnamed";
   const kind = detectReleaseKind(meta);
 
   const durationSec =

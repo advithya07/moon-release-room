@@ -615,7 +615,7 @@ function renderYouTubeCard(
     drawTrackedText(ctx, release.kind.toUpperCase(), 64, kindY, 1.8);
 
     ctx.fillStyle = "#FFFFFF";
-    const displayTitle = release.title.trim() || "Untitled Drop";
+    const displayTitle = release.title.trim() || "Unnamed";
     const { fontSize, lines } = fitSerifTitle(
       ctx,
       displayTitle,
@@ -709,7 +709,7 @@ function renderYouTubeCard(
     drawTrackedText(ctx, `${options.stamp}  ·  ${release.kind.toUpperCase()}`, 64, 212, 1.6);
 
     ctx.fillStyle = "#FFFFFF";
-    const displayTitle = release.title.trim() || "Untitled Drop";
+    const displayTitle = release.title.trim() || "Unnamed";
     const { fontSize, lines } = fitSerifTitle(ctx, displayTitle, 560, 3, 94, 62);
     const titleLH = Math.round(fontSize * 0.98);
     drawSerifTitleLines(ctx, lines, release.italicWord, 64, 304, titleLH, fontSize);
@@ -842,7 +842,7 @@ function renderStoryCard(
     );
 
     ctx.fillStyle = "#FFFFFF";
-    const displayTitle = release.title.trim() || "Untitled Drop";
+    const displayTitle = release.title.trim() || "Unnamed";
     const { fontSize, lines } = fitSerifTitle(ctx, displayTitle, 904, 2, 134, 82);
     const titleLH = Math.round(fontSize * 0.98);
     const titleY = metaStartY + 124;
@@ -962,7 +962,7 @@ function renderStoryCard(
     drawTrackedText(ctx, `${release.kind.toUpperCase()}  ·  ${release.releaseDate}`, 108, 1152, 2.0);
 
     ctx.fillStyle = "#FFFFFF";
-    const displayTitle = release.title.trim() || "Untitled Drop";
+    const displayTitle = release.title.trim() || "Unnamed";
     const { fontSize, lines } = fitSerifTitle(ctx, displayTitle, 864, 2, 118, 76);
     const titleLH = Math.round(fontSize * 0.98);
     drawSerifTitleLines(ctx, lines, release.italicWord, 108, 1266, titleLH, fontSize);
@@ -1015,7 +1015,7 @@ function renderStoryCard(
 
 export function buildPressSheetText(release: ReleaseItem): string {
   const isFilm = isFilmRelease(release);
-  const titleText = release.title.trim() || "Untitled Drop";
+  const titleText = release.title.trim() || "Unnamed";
   const catalogTag = release.catalogNo.trim() ? ` [${release.catalogNo.trim()}]` : "";
   const creditsBlock = release.credits.map((c) => `${c.role}: ${c.name}`).join("\n");
   const provenanceBlock = release.provenance
