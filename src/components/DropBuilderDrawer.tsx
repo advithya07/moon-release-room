@@ -54,10 +54,13 @@ interface DropBuilderDrawerProps {
   onLivePreview: (release: ReleaseItem) => void;
   onSaveRelease: (release: ReleaseItem) => void;
   onRevertPreview: (snapshot: ReleaseItem) => void;
-  onDeleteRelease: (id: string) => void;
+  onDeleteRelease: (
+    id: string,
+    options?: { isTempBlank?: boolean; restoreId?: string; onConfirmed?: () => void }
+  ) => void;
   onDiscardDraft: (id: string, restoreId?: string) => void;
   onClearEmptyDrafts?: () => void;
-  onResetAllDefaults: () => void;
+  onResetAllDefaults: (onConfirmed?: () => void) => void;
   onCreateShareUrl?: (mode: "drop" | "review", releaseOverride?: ReleaseItem) => Promise<string>;
   onClose: () => void;
   onNotify: (msg: string) => void;
@@ -779,11 +782,24 @@ export function DropBuilderDrawer({
     onClose();
   };
 
+  const handleRequestDeleteCurrentDraft = () => {
+    const isTempBlank = unsavedBlankIdRef.current === draft.id;
+    onDeleteRelease(draft.id, {
+      isTempBlank,
+      restoreId: isTempBlank ? preBlankSnapshotRef.current?.id : undefined,
+      onConfirmed: () => {
+        unsavedBlankIdRef.current = null;
+        preBlankSnapshotRef.current = null;
+        onClose();
+      },
+    });
+  };
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (document.querySelector(".info-popover, .release-switcher-menu")) return;
+      if (document.querySelector(".info-popover, .release-switcher-menu, .confirm-dialog-card")) return;
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
@@ -826,17 +842,7 @@ export function DropBuilderDrawer({
               <button
                 type="button"
                 className="liquid-glass-circle icon-circle-sm"
-                onClick={() => {
-                  const isTempBlank = unsavedBlankIdRef.current === draft.id;
-                  unsavedBlankIdRef.current = null;
-                  if (isTempBlank) {
-                    onDiscardDraft(draft.id, preBlankSnapshotRef.current?.id);
-                  } else {
-                    onDeleteRelease(draft.id);
-                  }
-                  preBlankSnapshotRef.current = null;
-                  onClose();
-                }}
+                onClick={handleRequestDeleteCurrentDraft}
                 aria-label={`Delete ${draft.title.trim() || "Unnamed"}`}
                 title="Delete this drop"
               >
@@ -1689,17 +1695,7 @@ export function DropBuilderDrawer({
               <button
                 type="button"
                 className="liquid-glass btn-glass-pill"
-                onClick={() => {
-                  const isTempBlank = unsavedBlankIdRef.current === draft.id;
-                  unsavedBlankIdRef.current = null;
-                  if (isTempBlank) {
-                    onDiscardDraft(draft.id, preBlankSnapshotRef.current?.id);
-                  } else {
-                    onDeleteRelease(draft.id);
-                  }
-                  preBlankSnapshotRef.current = null;
-                  onClose();
-                }}
+                onClick={handleRequestDeleteCurrentDraft}
               >
                 <Trash2 size={13} />
                 <span>Delete Drop</span>
@@ -1721,10 +1717,11 @@ export function DropBuilderDrawer({
               type="button"
               className="liquid-glass btn-glass-pill"
               onClick={() => {
-                unsavedBlankIdRef.current = null;
-                preBlankSnapshotRef.current = null;
-                onResetAllDefaults();
-                onClose();
+                onResetAllDefaults(() => {
+                  unsavedBlankIdRef.current = null;
+                  preBlankSnapshotRef.current = null;
+                  onClose();
+                });
               }}
             >
               <span>Reset Studio Catalog</span>

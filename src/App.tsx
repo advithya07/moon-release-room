@@ -5,6 +5,7 @@ import {
   StudioStemEngine,
   type StemMixState,
 } from "./audio/stemEngine";
+import { ConfirmDialog } from "./components/ConfirmDialog";
 import { CreditsAndLinks } from "./components/CreditsAndLinks";
 import { DropBuilderDrawer } from "./components/DropBuilderDrawer";
 import { HeroStage } from "./components/HeroStage";
@@ -40,6 +41,7 @@ import {
   formatReviewMarkdown,
   formatTimecode,
   getReleasePlaybackSource,
+  getReleaseSourceTag,
   isEmptyDraftRelease,
   sanitizeReleaseForShare,
 } from "./utils/shareState";
@@ -265,6 +267,18 @@ export function App() {
   }, [blurFocusedInsideWorkspace]);
 
   const [inlinePinOpen, setInlinePinOpen] = useState(false);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    meta?: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
+  const lastConfirmRef = useRef(confirmState);
+  if (confirmState) {
+    lastConfirmRef.current = confirmState;
+  }
+  const displayConfirm = confirmState ?? lastConfirmRef.current;
   const [toast, setToast] = useState<string | null>(null);
   const [renderedToast, setRenderedToast] = useState<string>("");
 
@@ -908,13 +922,21 @@ export function App() {
     [upsertReleaseState]
   );
 
-  const handleDeleteRelease = (id: string) => {
+  const performDeleteRelease = (
+    id: string,
+    options?: { isTempBlank?: boolean; restoreId?: string }
+  ) => {
+    const target = releases.find((r) => r.id === id);
+    if (!target) return;
+    if (options?.isTempBlank) {
+      handleDiscardDraft(id, options.restoreId);
+      notify(`Discarded "${target.title.trim() || "Unnamed"}".`);
+      return;
+    }
     if (releases.length <= 1) {
       notify("Keep at least one drop in Studio Catalog, or click Reset Studio Catalog.");
       return;
     }
-    const target = releases.find((r) => r.id === id);
-    if (!target) return;
     if (target.localVideoKey) {
       void deleteLocalMediaBlob(target.localVideoKey);
     }
@@ -938,6 +960,40 @@ export function App() {
       }
     });
     notify(`Removed "${target.title.trim() || "Unnamed"}" from Studio Catalog.`);
+  };
+
+  const handleDeleteRelease = (
+    id: string,
+    options?: { isTempBlank?: boolean; restoreId?: string; onConfirmed?: () => void }
+  ) => {
+    if (!options?.isTempBlank && releases.length <= 1) {
+      notify("Keep at least one drop in Studio Catalog, or click Reset Studio Catalog.");
+      return;
+    }
+    const target = releases.find((r) => r.id === id);
+    if (!target) return;
+    const label = target.title.trim() || "Unnamed";
+    const pinCount = pins.filter((p) => p.releaseId === id).length;
+    const meta = [
+      target.catalogNo.trim(),
+      getReleaseSourceTag(target),
+      pinCount > 0 ? `${pinCount} review ${pinCount === 1 ? "pin" : "pins"}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    setConfirmState({
+      title: `Delete "${label}"?`,
+      description:
+        "This permanently deletes the drop along with any uploaded media and review pins attached to it. This cannot be undone.",
+      meta: meta || undefined,
+      confirmLabel: "Delete Drop",
+      onConfirm: () => {
+        setConfirmState(null);
+        performDeleteRelease(id, options);
+        options?.onConfirmed?.();
+      },
+    });
   };
 
   const handleDiscardDraft = useCallback(
@@ -965,7 +1021,7 @@ export function App() {
     [releases]
   );
 
-  const handleClearEmptyDrafts = () => {
+  const performClearEmptyDrafts = () => {
     const candidates = releases.filter((r) => isEmptyDraftRelease(r) && !DEFAULT_IDS.has(r.id));
     if (candidates.length === 0) return;
     const maxRemovable = Math.max(0, releases.length - 1);
@@ -993,7 +1049,28 @@ export function App() {
     notify(`Cleared ${toRemove.length} empty ${toRemove.length === 1 ? "draft" : "drafts"}.`);
   };
 
-  const handleResetAllDefaults = () => {
+  const handleClearEmptyDrafts = () => {
+    const candidates = releases.filter((r) => isEmptyDraftRelease(r) && !DEFAULT_IDS.has(r.id));
+    if (candidates.length === 0) return;
+    const maxRemovable = Math.max(0, releases.length - 1);
+    const toRemove = candidates.slice(0, maxRemovable);
+    if (toRemove.length === 0) {
+      notify("Keep at least one drop in Studio Catalog.");
+      return;
+    }
+    setConfirmState({
+      title: `Clear ${toRemove.length} empty ${toRemove.length === 1 ? "drop" : "drops"}?`,
+      description:
+        "Empty Unnamed drafts with no video, audio, YouTube link, or credits will be permanently removed from Studio Catalog.",
+      confirmLabel: `Clear ${toRemove.length} Empty`,
+      onConfirm: () => {
+        setConfirmState(null);
+        performClearEmptyDrafts();
+      },
+    });
+  };
+
+  const performResetAllDefaults = () => {
     localStorage.removeItem(STORAGE_RELEASES_KEY);
     localStorage.removeItem(STORAGE_DELETED_DEFAULTS_KEY);
     localStorage.removeItem(STORAGE_PINS_KEY);
@@ -1002,6 +1079,20 @@ export function App() {
     setActiveReleaseId(DEFAULT_RELEASES[0].id);
     void resetCatalogInDb(DEFAULT_RELEASES, DEFAULT_REVIEW_PINS);
     notify("Restored original Studio Catalog and demo notes.");
+  };
+
+  const handleResetAllDefaults = (onConfirmed?: () => void) => {
+    setConfirmState({
+      title: "Reset Studio Catalog?",
+      description:
+        "This permanently removes all custom drops and review notes, and restores the original 3 studio demo presets.",
+      confirmLabel: "Reset Catalog",
+      onConfirm: () => {
+        setConfirmState(null);
+        performResetAllDefaults();
+        onConfirmed?.();
+      },
+    });
   };
 
   const createShareUrl = useCallback(
@@ -1031,7 +1122,7 @@ export function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (e.key === "Escape") {
-        if (document.querySelector(".info-popover, .release-switcher-menu")) {
+        if (document.querySelector(".info-popover, .release-switcher-menu, .confirm-dialog-card")) {
           return;
         }
         if (shortcutsOpen) {
@@ -1354,6 +1445,16 @@ export function App() {
         release={activeRelease}
         onClose={() => setPressKitOpen(false)}
         onNotify={notify}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={displayConfirm?.title ?? ""}
+        description={displayConfirm?.description ?? ""}
+        meta={displayConfirm?.meta}
+        confirmLabel={displayConfirm?.confirmLabel}
+        onConfirm={() => displayConfirm?.onConfirm()}
+        onCancel={() => setConfirmState(null)}
       />
 
       {shortcutsPresence.mounted && (

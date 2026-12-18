@@ -141,7 +141,10 @@ export function ReleaseSwitcher({
                 <button
                   type="button"
                   className="release-switcher-clear-btn"
-                  onClick={onClearEmptyDrafts}
+                  onClick={() => {
+                    setOpen(false);
+                    onClearEmptyDrafts();
+                  }}
                 >
                   Clear {emptyDraftCount} Empty
                 </button>
@@ -186,6 +189,7 @@ export function ReleaseSwitcher({
                         className="release-switcher-delete"
                         onClick={(e) => {
                           e.stopPropagation();
+                          setOpen(false);
                           onDeleteRelease(rel.id);
                         }}
                         aria-label={`Remove ${title}`}
