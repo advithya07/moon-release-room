@@ -525,6 +525,10 @@ button {
   scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
 }
 
+.release-switcher-list > * {
+  flex-shrink: 0;
+}
+
 .release-switcher-row {
   display: flex;
   align-items: center;
@@ -2362,15 +2366,21 @@ button:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .drawer-body {
   padding: 20px 22px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.drawer-body > * {
+  flex-shrink: 0;
 }
 
 .drawer-footer {
@@ -2380,6 +2390,7 @@ button:focus-visible {
   justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .form-grid-2 {
