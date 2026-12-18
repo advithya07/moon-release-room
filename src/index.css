@@ -1845,9 +1845,19 @@ button {
 
 .review-form {
   display: grid;
-  grid-template-columns: 92px 136px 130px 1fr auto;
-  gap: 8px;
-  align-items: center;
+  grid-template-columns: 102px 136px 130px 1fr auto;
+  gap: 10px 8px;
+  align-items: end;
+}
+
+.review-field {
+  min-width: 0;
+}
+
+.review-field .input-pill,
+.review-field .select-pill {
+  width: 100%;
+  min-width: 0;
 }
 
 .pin-list {
@@ -2879,10 +2889,10 @@ button:focus-visible {
   }
 
   .review-form {
-    grid-template-columns: 78px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 94px minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  .review-form input[aria-label="Review note"] {
+  .review-form .review-field-note {
     grid-column: 1 / -1;
   }
 
@@ -2917,10 +2927,10 @@ button:focus-visible {
   }
 
   .review-form {
-    grid-template-columns: 78px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 94px minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  .review-form input[aria-label="Review note"] {
+  .review-form .review-field-note {
     grid-column: 1 / -1;
   }
 
@@ -3123,7 +3133,7 @@ button:focus-visible {
   }
 
   .review-form {
-    grid-template-columns: 74px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 88px minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .review-form button[type="submit"] {

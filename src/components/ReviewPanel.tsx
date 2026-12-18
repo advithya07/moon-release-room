@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, Download, FileText, Plus, Share2, Trash2 } from "lucide-react";
 import type { ReleaseItem, ReviewCategory, ReviewPin } from "../types/release";
 import { formatTimecode } from "../utils/shareState";
+import { InfoTip } from "./InfoTip";
 
 interface ReviewPanelProps {
   release: ReleaseItem;
@@ -91,20 +92,26 @@ export function ReviewPanel({
             ))}
           </div>
 
-          <button
-            type="button"
-            className="liquid-glass btn-glass-pill"
-            onClick={async () => {
-              const ok = await onExportMarkdown();
-              if (ok) {
-                setCopiedMd(true);
-                setTimeout(() => setCopiedMd(false), 1800);
-              }
-            }}
-          >
-            {copiedMd ? <Check size={14} /> : <FileText size={14} />}
-            <span>{copiedMd ? "Copied Markdown" : "Copy Markdown"}</span>
-          </button>
+          <div className="field-label-row">
+            <InfoTip
+              label="Markdown Review Export"
+              text="Copies or downloads all review notes as a clean .md checklist with timecodes, categories, and status for Notion or GitHub."
+            />
+            <button
+              type="button"
+              className="liquid-glass btn-glass-pill"
+              onClick={async () => {
+                const ok = await onExportMarkdown();
+                if (ok) {
+                  setCopiedMd(true);
+                  setTimeout(() => setCopiedMd(false), 1800);
+                }
+              }}
+            >
+              {copiedMd ? <Check size={14} /> : <FileText size={14} />}
+              <span>{copiedMd ? "Copied Markdown" : "Copy Markdown"}</span>
+            </button>
+          </div>
 
           <button
             type="button"
@@ -115,66 +122,120 @@ export function ReviewPanel({
             <span>Save .md</span>
           </button>
 
-          <button
-            type="button"
-            className="liquid-glass btn-glass-pill"
-            onClick={() => void onCopyReviewLink()}
-          >
-            <Share2 size={14} />
-            <span>Share Review Link</span>
-          </button>
+          <div className="field-label-row">
+            <InfoTip
+              label="Share Review Link"
+              text="Copies a direct URL with this release and all open or resolved review pins embedded so teammates see the same notes."
+            />
+            <button
+              type="button"
+              className="liquid-glass btn-glass-pill"
+              onClick={() => void onCopyReviewLink()}
+            >
+              <Share2 size={14} />
+              <span>Share Review Link</span>
+            </button>
+          </div>
         </div>
       </div>
 
       <form className="review-form" onSubmit={handleSubmit}>
-        <input
-          type="number"
-          step="0.1"
-          min={0}
-          max={release.audio.durationSec}
-          className="input-pill tabular"
-          value={Number(draftTimestamp.toFixed(1))}
-          onChange={(e) => onDraftTimestampChange(Number(e.target.value) || 0)}
-          aria-label="Timestamp in seconds"
-        />
+        <div className="field-group review-field">
+          <div className="field-label-row">
+            <InfoTip
+              label="Pin Timestamp (sec)"
+              text="Exact second in the film or track where this note attaches. Click the timeline scrubber above or press N during playback to fill it automatically."
+            />
+            <label className="field-label" htmlFor="review-pin-time">
+              Time (s)
+            </label>
+          </div>
+          <input
+            id="review-pin-time"
+            type="number"
+            step="0.1"
+            min={0}
+            max={release.audio.durationSec}
+            className="input-pill tabular"
+            value={Number(draftTimestamp.toFixed(1))}
+            onChange={(e) => onDraftTimestampChange(Number(e.target.value) || 0)}
+            aria-label="Timestamp in seconds"
+          />
+        </div>
 
-        <select
-          className="select-pill"
-          value={category}
-          onChange={(e) => setCategory(e.target.value as ReviewCategory)}
-          aria-label="Note category"
-        >
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
+        <div className="field-group review-field">
+          <div className="field-label-row">
+            <InfoTip
+              label="Feedback Category"
+              text="Tags what the note covers (Visuals, Audio Mix, Pacing, AI Artifact, or Copy) so your team can sort edits quickly."
+            />
+            <label className="field-label" htmlFor="review-pin-category">
+              Category
+            </label>
+          </div>
+          <select
+            id="review-pin-category"
+            className="select-pill"
+            value={category}
+            onChange={(e) => setCategory(e.target.value as ReviewCategory)}
+            aria-label="Note category"
+          >
+            {CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
 
-        <input
-          type="text"
-          className="input-pill"
-          placeholder="Name"
-          value={author}
-          onChange={(e) => {
-            setAuthor(e.target.value);
-            try {
-              localStorage.setItem("tmd_reviewer_name_v1", e.target.value);
-            } catch {
-              // Ignore storage quota errors
-            }
-          }}
-          aria-label="Reviewer name"
-        />
+        <div className="field-group review-field">
+          <div className="field-label-row">
+            <InfoTip
+              label="Reviewer Name"
+              text="Name shown on the note (defaults to Studio). Saved in this browser so you do not have to re-type it."
+            />
+            <label className="field-label" htmlFor="review-pin-author">
+              Reviewer
+            </label>
+          </div>
+          <input
+            id="review-pin-author"
+            type="text"
+            className="input-pill"
+            placeholder="Name"
+            value={author}
+            onChange={(e) => {
+              setAuthor(e.target.value);
+              try {
+                localStorage.setItem("tmd_reviewer_name_v1", e.target.value);
+              } catch {
+                // Ignore storage quota errors
+              }
+            }}
+            aria-label="Reviewer name"
+          />
+        </div>
 
-        <input
-          type="text"
-          className="input-pill"
-          placeholder={`Write note for ${formatTimecode(draftTimestamp, true)}...`}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          aria-label="Review note"
-        />
+        <div className="field-group review-field review-field-note">
+          <div className="field-label-row">
+            <InfoTip
+              label="Review Note"
+              text="Describe what works or needs adjusting at this moment. Adding a pin drops a clickable dot directly on the playback timeline."
+            />
+            <label className="field-label" htmlFor="review-pin-note">
+              Note
+            </label>
+          </div>
+          <input
+            id="review-pin-note"
+            type="text"
+            className="input-pill"
+            placeholder={`Write note for ${formatTimecode(draftTimestamp, true)}...`}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            aria-label="Review note"
+          />
+        </div>
 
         <button type="submit" className="btn-white-pill">
           <Plus size={14} />

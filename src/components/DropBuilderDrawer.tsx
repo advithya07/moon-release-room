@@ -1013,9 +1013,15 @@ export function DropBuilderDrawer({
             </div>
 
             <div className="field-group">
-              <label className="field-label" htmlFor="builder-kind">
-                Format
-              </label>
+              <div className="field-label-row">
+                <InfoTip
+                  label="Release Format"
+                  text="Labels the drop type on the hero badge, catalog card, and press sheet (Short Film + OST, Music Single, or Episodic Teaser)."
+                />
+                <label className="field-label" htmlFor="builder-kind">
+                  Format
+                </label>
+              </div>
               <select
                 id="builder-kind"
                 className="select-pill"
@@ -1281,9 +1287,15 @@ export function DropBuilderDrawer({
 
           <div className="form-grid-3">
             <div className="field-group">
-              <label className="field-label" htmlFor="builder-duration">
-                Duration (sec)
-              </label>
+              <div className="field-label-row">
+                <InfoTip
+                  label="Duration (sec)"
+                  text="Total length in seconds used by the scrubber and timeline pins. Auto-filled when you upload a film, audio file, or fetch YouTube metadata."
+                />
+                <label className="field-label" htmlFor="builder-duration">
+                  Duration (sec)
+                </label>
+              </div>
               <input
                 id="builder-duration"
                 type="number"

@@ -952,9 +952,15 @@ export function HeroStage({
           <SmoothCollapse open={mode === "review" && inlinePinOpen} exitMs={190}>
             <form className="liquid-glass-overlay inline-pin-popover" onSubmit={handleInlineSubmit}>
               <div className="inline-pin-head">
-                <span className="tabular" style={{ fontSize: "0.78rem", fontWeight: 600 }}>
-                  New Pin at {formatTimecode(draftTimestamp, true)}
-                </span>
+                <div className="field-label-row">
+                  <InfoTip
+                    label="Inline Review Pin"
+                    text="Drops a timestamped pin at this exact second on the playback bar. Pick a category, enter your name, and save."
+                  />
+                  <span className="tabular" style={{ fontSize: "0.78rem", fontWeight: 600 }}>
+                    New Pin at {formatTimecode(draftTimestamp, true)}
+                  </span>
+                </div>
                 <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                   <select
                     className="select-pill"
