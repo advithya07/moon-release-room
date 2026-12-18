@@ -411,41 +411,245 @@ button {
   display: inline-flex;
   align-items: center;
   border-radius: 9999px;
-  padding: 6px 14px 6px 12px;
+  padding: 6px 12px;
   background: rgba(255, 255, 255, 0.08);
-  transition: background-color 0.2s ease;
+  transition: background-color 0.2s ease, transform 0.16s var(--ease-out-expo);
 }
 
 .nav-select-pill:hover {
   background: rgba(255, 255, 255, 0.13);
 }
 
-.nav-select-pill:focus-within {
+.nav-select-pill:focus-within,
+.release-switcher-trigger:focus-visible {
   outline: 2px solid rgba(255, 255, 255, 0.72);
   outline-offset: 3px;
 }
 
-.nav-select {
+.release-switcher-trigger {
   border: none;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.92);
   font-size: 0.82rem;
   font-weight: 500;
   cursor: pointer;
-  outline: none;
-  max-width: 210px;
-  padding-right: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  gap: 7px;
+  max-width: 224px;
 }
 
-.nav-select option {
-  background: #0b0b0b;
+.release-switcher-trigger:active {
+  transform: scale(0.97);
+}
+
+.release-switcher-disc {
+  opacity: 0.78;
+  flex-shrink: 0;
+}
+
+.release-switcher-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.release-switcher-caret {
+  opacity: 0.72;
+  flex-shrink: 0;
+  transition: transform 0.2s var(--ease-out-expo);
+}
+
+.release-switcher-caret.is-open {
+  transform: rotate(180deg);
+}
+
+.release-switcher-menu {
+  border-radius: 20px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #ffffff;
+  animation: releaseSwitcherIn 0.2s var(--ease-out-expo);
+}
+
+@keyframes releaseSwitcherIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.release-switcher-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 2px;
+}
+
+.release-switcher-count {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.58);
+}
+
+.release-switcher-clear-btn {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.9);
+  border-radius: 9999px;
+  padding: 3px 10px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.release-switcher-clear-btn:hover {
+  background: #ffffff;
+  color: #000000;
+}
+
+.release-switcher-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: min(330px, 52vh);
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+}
+
+.release-switcher-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 12px;
+  padding: 4px;
+  transition: background-color 0.16s ease;
+}
+
+.release-switcher-row:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.release-switcher-row.is-current {
+  background: #ffffff;
+  color: #000000;
+}
+
+.release-switcher-option {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 6px 6px;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 9px;
+}
+
+.release-switcher-check {
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.release-switcher-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.release-switcher-name {
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.release-switcher-meta {
+  font-size: 0.7rem;
+  line-height: 1.2;
+  opacity: 0.62;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.release-switcher-delete {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.76);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+.release-switcher-delete:hover {
+  background: #ffffff;
+  color: #000000;
+}
+
+.release-switcher-delete:active {
+  transform: scale(0.92);
+}
+
+.release-switcher-row.is-current .release-switcher-delete {
+  background: rgba(0, 0, 0, 0.08);
+  color: rgba(0, 0, 0, 0.72);
+}
+
+.release-switcher-row.is-current .release-switcher-delete:hover {
+  background: #000000;
   color: #ffffff;
 }
 
-.nav-select option:checked {
-  background: #252525;
+.release-switcher-foot {
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  padding-top: 6px;
+}
+
+.release-switcher-new-btn {
+  width: 100%;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.92);
+  border-radius: 12px;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.release-switcher-new-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
   color: #ffffff;
 }
 
@@ -1873,10 +2077,11 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: rgba(255, 255, 255, 0.56);
-  background: rgba(0, 0, 0, 0.28);
+  color: rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.08);
+  border: none;
   cursor: pointer;
-  opacity: 0;
+  opacity: 0.72;
   transition: opacity 0.18s ease, background-color 0.18s ease, color 0.18s ease;
 }
 
@@ -1933,6 +2138,12 @@ button {
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.04);
   color: #ffffff;
+}
+
+.shelf-card.is-current .shelf-thumb-empty {
+  border-color: rgba(0, 0, 0, 0.12);
+  background: rgba(0, 0, 0, 0.07);
+  color: #000000;
 }
 
 /* Smooth collapsible regions (Cinema Screen, Pin popovers, AI Stack, Accordions) */
@@ -2742,10 +2953,7 @@ button:focus-visible {
 
   .mobile-release-bar .nav-select-pill {
     display: inline-flex;
-  }
-
-  .mobile-release-bar .nav-select {
-    max-width: 240px;
+    max-width: min(280px, calc(100vw - 28px));
   }
 
   .nav-text-btn {

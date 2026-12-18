@@ -19,6 +19,7 @@ import { isSupabaseConfigured } from "./lib/supabase";
 import {
   createSharedSessionInDb,
   deleteReleaseInDb,
+  deleteReleasesInDb,
   deleteReviewPinInDb,
   fetchReleasesFromDb,
   fetchReviewPinsFromDb,
@@ -39,10 +40,12 @@ import {
   formatReviewMarkdown,
   formatTimecode,
   getReleasePlaybackSource,
+  isEmptyDraftRelease,
   sanitizeReleaseForShare,
 } from "./utils/shareState";
 
 const STORAGE_RELEASES_KEY = "tmd_release_room_custom_v1";
+const STORAGE_DELETED_DEFAULTS_KEY = "tmd_release_room_deleted_defaults_v1";
 const STORAGE_PINS_KEY = "tmd_release_room_pins_v1";
 const STORAGE_ACTIVE_ID_KEY = "tmd_release_room_active_id_v1";
 const DEFAULT_IDS = new Set(DEFAULT_RELEASES.map((r) => r.id));
@@ -56,14 +59,33 @@ const PANEL_LABELS: Record<PanelId, string> = {
   catalog: "Catalog",
 };
 
-function mergeWithDefaults(dbOrCustom: ReleaseItem[]): ReleaseItem[] {
-  const merged = [...DEFAULT_RELEASES];
+function readDeletedDefaultIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(STORAGE_DELETED_DEFAULTS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.filter((x): x is string => typeof x === "string")) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function writeDeletedDefaultIds(ids: Set<string>): void {
+  try {
+    localStorage.setItem(STORAGE_DELETED_DEFAULTS_KEY, JSON.stringify([...ids]));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function mergeWithDefaults(dbOrCustom: ReleaseItem[], deletedDefaults = new Set<string>()): ReleaseItem[] {
+  const merged = DEFAULT_RELEASES.filter((r) => !deletedDefaults.has(r.id));
   dbOrCustom.forEach((item) => {
     const idx = merged.findIndex((r) => r.id === item.id);
     if (idx >= 0) merged[idx] = item;
     else merged.unshift(item);
   });
-  return merged;
+  return merged.length > 0 ? merged : [...DEFAULT_RELEASES];
 }
 
 function PanelTabs({
@@ -114,7 +136,7 @@ export function App() {
     try {
       const saved = localStorage.getItem(STORAGE_RELEASES_KEY);
       const custom: ReleaseItem[] = saved ? JSON.parse(saved) : [];
-      return mergeWithDefaults(custom);
+      return mergeWithDefaults(custom, readDeletedDefaultIds());
     } catch {
       return DEFAULT_RELEASES;
     }
@@ -409,7 +431,7 @@ export function App() {
       if (!target) return;
       if (
         target.closest(
-          ".workspace-card, .hero-nav-pill, .mobile-release-bar .nav-select-pill, .circle-action-btn, .hero-capsule, .overlay-backdrop, .modal-center-wrap, .toast-pill, .info-popover, .info-tip-btn"
+          ".workspace-card, .hero-nav-pill, .mobile-release-bar .nav-select-pill, .release-switcher-menu, .release-switcher-trigger, .circle-action-btn, .hero-capsule, .overlay-backdrop, .modal-center-wrap, .toast-pill, .info-popover, .info-tip-btn"
         )
       ) {
         return;
@@ -887,28 +909,93 @@ export function App() {
   );
 
   const handleDeleteRelease = (id: string) => {
+    if (releases.length <= 1) {
+      notify("Keep at least one drop in Studio Catalog, or click Reset Studio Catalog.");
+      return;
+    }
     const target = releases.find((r) => r.id === id);
-    if (target?.localVideoKey) {
+    if (!target) return;
+    if (target.localVideoKey) {
       void deleteLocalMediaBlob(target.localVideoKey);
     }
-    if (target?.audio.localAudioKey) {
+    if (target.audio.localAudioKey) {
       void deleteLocalMediaBlob(target.audio.localAudioKey);
     }
-    setReleases((prev) => {
-      const remaining = prev.filter((r) => r.id !== id);
-      if (remaining.length === 0) return DEFAULT_RELEASES;
-      if (activeReleaseId === id) {
-        setActiveReleaseId(remaining[0].id);
-      }
-      return remaining;
-    });
+    if (DEFAULT_IDS.has(id)) {
+      const deleted = readDeletedDefaultIds();
+      deleted.add(id);
+      writeDeletedDefaultIds(deleted);
+    }
+    const remaining = releases.filter((r) => r.id !== id);
+    setReleases(remaining);
+    if (activeReleaseId === id && remaining[0]) {
+      setActiveReleaseId(remaining[0].id);
+    }
     setPins((prev) => prev.filter((p) => p.releaseId !== id));
-    void deleteReleaseInDb(id);
-    notify("Removed custom drop from Studio Catalog.");
+    void deleteReleaseInDb(id).then((ok) => {
+      if (!ok && isSupabaseConfigured) {
+        notify("Could not remove drop from cloud database.");
+      }
+    });
+    notify(`Removed "${target.title.trim() || "Unnamed"}" from Studio Catalog.`);
+  };
+
+  const handleDiscardDraft = useCallback(
+    (id: string, restoreId?: string) => {
+      const target = releases.find((r) => r.id === id);
+      if (target?.localVideoKey) {
+        void deleteLocalMediaBlob(target.localVideoKey);
+      }
+      if (target?.audio.localAudioKey) {
+        void deleteLocalMediaBlob(target.audio.localAudioKey);
+      }
+      const remaining = releases.filter((r) => r.id !== id);
+      const nextList = remaining.length > 0 ? remaining : DEFAULT_RELEASES;
+      setReleases(nextList);
+      if (activeReleaseId === id) {
+        const restoreTarget = restoreId ? nextList.find((r) => r.id === restoreId) : undefined;
+        setActiveReleaseId(restoreTarget?.id ?? nextList[0].id);
+      }
+    },
+    [releases, activeReleaseId]
+  );
+
+  const emptyDraftCount = useMemo(
+    () => releases.filter((r) => isEmptyDraftRelease(r) && !DEFAULT_IDS.has(r.id)).length,
+    [releases]
+  );
+
+  const handleClearEmptyDrafts = () => {
+    const candidates = releases.filter((r) => isEmptyDraftRelease(r) && !DEFAULT_IDS.has(r.id));
+    if (candidates.length === 0) return;
+    const maxRemovable = Math.max(0, releases.length - 1);
+    const toRemove = candidates.slice(0, maxRemovable);
+    if (toRemove.length === 0) {
+      notify("Keep at least one drop in Studio Catalog.");
+      return;
+    }
+    const removeIds = new Set(toRemove.map((r) => r.id));
+    toRemove.forEach((rel) => {
+      if (rel.localVideoKey) void deleteLocalMediaBlob(rel.localVideoKey);
+      if (rel.audio.localAudioKey) void deleteLocalMediaBlob(rel.audio.localAudioKey);
+    });
+    const remaining = releases.filter((r) => !removeIds.has(r.id));
+    setReleases(remaining);
+    if (removeIds.has(activeReleaseId) && remaining[0]) {
+      setActiveReleaseId(remaining[0].id);
+    }
+    setPins((prev) => prev.filter((p) => !removeIds.has(p.releaseId)));
+    void deleteReleasesInDb([...removeIds]).then((ok) => {
+      if (!ok && isSupabaseConfigured) {
+        notify("Could not clear empty drafts from cloud database.");
+      }
+    });
+    notify(`Cleared ${toRemove.length} empty ${toRemove.length === 1 ? "draft" : "drafts"}.`);
   };
 
   const handleResetAllDefaults = () => {
     localStorage.removeItem(STORAGE_RELEASES_KEY);
+    localStorage.removeItem(STORAGE_DELETED_DEFAULTS_KEY);
     localStorage.removeItem(STORAGE_PINS_KEY);
     setReleases(DEFAULT_RELEASES);
     setPins(DEFAULT_REVIEW_PINS);
@@ -944,7 +1031,7 @@ export function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (e.key === "Escape") {
-        if (document.querySelector(".info-popover")) {
+        if (document.querySelector(".info-popover, .release-switcher-menu")) {
           return;
         }
         if (shortcutsOpen) {
@@ -952,8 +1039,7 @@ export function App() {
         } else if (pressKitOpen) {
           setPressKitOpen(false);
         } else if (builderOpen) {
-          handleSaveRelease(activeRelease);
-          setBuilderOpen(false);
+          return;
         } else if (inlinePinOpen) {
           setInlinePinOpen(false);
         } else if (openPanels.length > 0) {
@@ -1014,12 +1100,15 @@ export function App() {
       <HeroViewport
         releases={releases}
         activeRelease={activeRelease}
+        defaultIds={DEFAULT_IDS}
         openPanels={openPanels}
         openPinCount={openPinCount}
         isPlaying={isPlaying}
         currentTime={currentTime}
         engineRef={engineRef}
         onSelectRelease={(id) => setActiveReleaseId(id)}
+        onDeleteRelease={handleDeleteRelease}
+        onClearEmptyDrafts={handleClearEmptyDrafts}
         onChangeMode={setMode}
         onTogglePlay={handleTogglePlay}
         onOpenCinema={() => {
@@ -1235,6 +1324,7 @@ export function App() {
               defaultIds={DEFAULT_IDS}
               onSelect={(id) => setActiveReleaseId(id)}
               onDelete={handleDeleteRelease}
+              onClearEmptyDrafts={handleClearEmptyDrafts}
               onNewDrop={() => setBuilderOpen(true)}
             />
           </div>
@@ -1245,10 +1335,14 @@ export function App() {
         open={builderOpen}
         activeRelease={activeRelease}
         isDefaultRelease={DEFAULT_IDS.has(activeRelease.id)}
+        canDelete={releases.length > 1}
+        emptyDraftCount={emptyDraftCount}
         onLivePreview={upsertReleaseState}
         onSaveRelease={handleSaveRelease}
         onRevertPreview={handleSaveRelease}
         onDeleteRelease={handleDeleteRelease}
+        onDiscardDraft={handleDiscardDraft}
+        onClearEmptyDrafts={handleClearEmptyDrafts}
         onResetAllDefaults={handleResetAllDefaults}
         onCreateShareUrl={createShareUrl}
         onClose={() => setBuilderOpen(false)}

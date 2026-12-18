@@ -11,12 +11,15 @@ const DEFAULT_RELEASE_MAP = new Map(DEFAULT_RELEASES.map((r) => [r.id, r]));
 interface HeroViewportProps {
   releases: ReleaseItem[];
   activeRelease: ReleaseItem;
+  defaultIds?: Set<string>;
   openPanels: string[];
   openPinCount: number;
   isPlaying: boolean;
   currentTime: number;
   engineRef: React.MutableRefObject<StudioStemEngine | null>;
   onSelectRelease: (id: string) => void;
+  onDeleteRelease: (id: string) => void;
+  onClearEmptyDrafts?: () => void;
   onChangeMode: (mode: StudioMode) => void;
   onTogglePlay: () => void;
   onOpenCinema: () => void;
@@ -31,12 +34,15 @@ interface HeroViewportProps {
 export function HeroViewport({
   releases,
   activeRelease,
+  defaultIds,
   openPanels = [],
   openPinCount,
   isPlaying,
   currentTime,
   engineRef,
   onSelectRelease,
+  onDeleteRelease,
+  onClearEmptyDrafts,
   onChangeMode,
   onTogglePlay,
   onOpenCinema,
@@ -242,8 +248,11 @@ export function HeroViewport({
       <TopBar
         releases={releases}
         activeReleaseId={activeRelease.id}
+        defaultIds={defaultIds}
         openPanels={openPanels}
         onSelectRelease={onSelectRelease}
+        onDeleteRelease={onDeleteRelease}
+        onClearEmptyDrafts={onClearEmptyDrafts}
         onChangeMode={onChangeMode}
         onNavigateSection={onNavigateSection}
         onReturnHome={onReturnHome}

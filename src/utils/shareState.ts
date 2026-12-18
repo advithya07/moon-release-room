@@ -20,6 +20,33 @@ export function getReleasePlaybackSource(release: ReleaseItem): ReleasePlaybackS
   return "none";
 }
 
+export function getReleaseSourceTag(release: ReleaseItem): string {
+  const source = getReleasePlaybackSource(release);
+  if (source === "video") return "Film File";
+  if (source === "youtube") return "YouTube";
+  if (source === "audio") return "Audio Track";
+  if (source === "stems") return "Stem Demo";
+  return "Blank Draft";
+}
+
+export function isEmptyDraftRelease(release: ReleaseItem): boolean {
+  const title = release.title.trim();
+  const hasTitle = Boolean(title) && title !== "Unnamed";
+  return (
+    !hasTitle &&
+    !release.catalogNo.trim() &&
+    !release.subtitle.trim() &&
+    !release.logline.trim() &&
+    !release.coverUrl.trim() &&
+    !release.youtubeUrl?.trim() &&
+    !release.videoUrl?.trim() &&
+    !release.audio.audioUrl?.trim() &&
+    release.credits.length === 0 &&
+    release.cues.length === 0 &&
+    release.provenance.length === 0
+  );
+}
+
 export function deriveTitleFromFilename(filename: string): string {
   const withoutExt = filename.replace(/\.[^/.]+$/, "");
   const cleaned = withoutExt

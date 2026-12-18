@@ -1,11 +1,14 @@
-import { Disc3 } from "lucide-react";
 import type { ReleaseItem, StudioMode } from "../types/release";
+import { ReleaseSwitcher } from "./ReleaseSwitcher";
 
 interface TopBarProps {
   releases: ReleaseItem[];
   activeReleaseId: string;
+  defaultIds?: Set<string>;
   openPanels: string[];
   onSelectRelease: (id: string) => void;
+  onDeleteRelease: (id: string) => void;
+  onClearEmptyDrafts?: () => void;
   onChangeMode: (mode: StudioMode) => void;
   onNavigateSection: (sectionId: string) => void;
   onReturnHome: () => void;
@@ -16,8 +19,11 @@ interface TopBarProps {
 export function TopBar({
   releases,
   activeReleaseId,
+  defaultIds,
   openPanels = [],
   onSelectRelease,
+  onDeleteRelease,
+  onClearEmptyDrafts,
   onChangeMode,
   onNavigateSection,
   onReturnHome,
@@ -94,20 +100,16 @@ export function TopBar({
         </div>
 
         <div className="nav-right">
-          <label className="liquid-glass nav-select-pill" aria-label="Switch studio release">
-            <Disc3 size={13} style={{ marginRight: 6, opacity: 0.75 }} aria-hidden="true" />
-            <select
-              className="nav-select"
-              value={activeReleaseId}
-              onChange={(e) => onSelectRelease(e.target.value)}
-            >
-              {releases.map((rel) => (
-                <option key={rel.id} value={rel.id}>
-                  {rel.title.trim() || "Unnamed"}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ReleaseSwitcher
+            releases={releases}
+            activeReleaseId={activeReleaseId}
+            defaultIds={defaultIds}
+            onSelectRelease={onSelectRelease}
+            onDeleteRelease={onDeleteRelease}
+            onClearEmptyDrafts={onClearEmptyDrafts}
+            onOpenBuilder={onOpenBuilder}
+            ariaLabel="Switch studio release"
+          />
 
           <button type="button" className="nav-text-btn" onClick={onOpenBuilder}>
             Drop Builder
@@ -120,22 +122,16 @@ export function TopBar({
       </div>
 
       <div className="mobile-release-bar">
-        <label className="liquid-glass nav-select-pill" aria-label="Switch studio release on mobile">
-          <Disc3 size={13} style={{ marginRight: 6, opacity: 0.85 }} aria-hidden="true" />
-          <select
-            className="nav-select"
-            value={activeReleaseId}
-            onChange={(e) => onSelectRelease(e.target.value)}
-          >
-            {releases.map((rel) => (
-              <option key={rel.id} value={rel.id}>
-                {[rel.catalogNo.trim(), rel.title.trim() || "Unnamed"]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ReleaseSwitcher
+          releases={releases}
+          activeReleaseId={activeReleaseId}
+          defaultIds={defaultIds}
+          onSelectRelease={onSelectRelease}
+          onDeleteRelease={onDeleteRelease}
+          onClearEmptyDrafts={onClearEmptyDrafts}
+          onOpenBuilder={onOpenBuilder}
+          ariaLabel="Switch studio release on mobile"
+        />
       </div>
     </nav>
   );

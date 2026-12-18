@@ -1,6 +1,6 @@
 import { Disc3, Plus, Trash2 } from "lucide-react";
 import type { ReleaseItem } from "../types/release";
-import { getReleasePlaybackSource } from "../utils/shareState";
+import { getReleaseSourceTag, isEmptyDraftRelease } from "../utils/shareState";
 
 interface StudioShelfProps {
   releases: ReleaseItem[];
@@ -8,6 +8,7 @@ interface StudioShelfProps {
   defaultIds?: Set<string>;
   onSelect: (id: string) => void;
   onDelete?: (id: string) => void;
+  onClearEmptyDrafts?: () => void;
   onNewDrop?: () => void;
 }
 
@@ -17,8 +18,14 @@ export function StudioShelf({
   defaultIds,
   onSelect,
   onDelete,
+  onClearEmptyDrafts,
   onNewDrop,
 }: StudioShelfProps) {
+  const canDelete = Boolean(onDelete) && releases.length > 1;
+  const emptyDraftCount = releases.filter(
+    (r) => isEmptyDraftRelease(r) && !(defaultIds?.has(r.id) ?? false)
+  ).length;
+
   return (
     <section
       id="studio-catalog"
@@ -32,29 +39,30 @@ export function StudioShelf({
             {releases.length} Releases
           </span>
         </div>
-        {onNewDrop && (
-          <button type="button" className="liquid-glass btn-glass-pill" onClick={onNewDrop}>
-            <Plus size={13} />
-            <span>Drop Builder</span>
-          </button>
-        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          {emptyDraftCount > 0 && onClearEmptyDrafts && releases.length > emptyDraftCount && (
+            <button
+              type="button"
+              className="liquid-glass btn-glass-pill"
+              onClick={onClearEmptyDrafts}
+            >
+              <Trash2 size={13} />
+              <span>Clear {emptyDraftCount} Empty</span>
+            </button>
+          )}
+          {onNewDrop && (
+            <button type="button" className="liquid-glass btn-glass-pill" onClick={onNewDrop}>
+              <Plus size={13} />
+              <span>Drop Builder</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="shelf-grid">
         {releases.map((rel) => {
           const current = rel.id === activeReleaseId;
-          const isCustom = defaultIds ? !defaultIds.has(rel.id) : false;
-          const source = getReleasePlaybackSource(rel);
-          const sourceTag =
-            source === "video"
-              ? "Film File"
-              : source === "youtube"
-                ? "YouTube"
-                : source === "audio"
-                  ? "Audio Track"
-                  : source === "stems"
-                    ? "Stem Demo"
-                    : "Blank Draft";
+          const sourceTag = getReleaseSourceTag(rel);
           return (
             <div key={rel.id} className="shelf-card-wrap">
               <button
@@ -69,7 +77,7 @@ export function StudioShelf({
                     <Disc3 size={20} style={{ opacity: 0.52 }} />
                   </span>
                 )}
-                <div style={{ minWidth: 0, flex: 1, paddingRight: isCustom && onDelete ? 22 : 0 }}>
+                <div style={{ minWidth: 0, flex: 1, paddingRight: canDelete ? 26 : 0 }}>
                   <div
                     className="tabular"
                     style={{
@@ -107,13 +115,13 @@ export function StudioShelf({
                   </div>
                 </div>
               </button>
-              {isCustom && onDelete && (
+              {canDelete && onDelete && (
                 <button
                   type="button"
                   className={`shelf-delete-btn ${current ? "is-on-light" : ""}`}
                   onClick={() => onDelete(rel.id)}
-                  aria-label={`Delete ${rel.title.trim() || "Unnamed"}`}
-                  title="Delete custom drop"
+                  aria-label={`Remove ${rel.title.trim() || "Unnamed"}`}
+                  title="Remove drop"
                 >
                   <Trash2 size={12} />
                 </button>

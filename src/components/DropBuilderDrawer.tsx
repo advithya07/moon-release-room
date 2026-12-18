@@ -34,6 +34,7 @@ import {
   downloadTextFile,
   encodeSharePayload,
   formatTimecode,
+  isEmptyDraftRelease,
   pickItalicWordFromTitle,
   sanitizeReleaseForShare,
 } from "../utils/shareState";
@@ -48,10 +49,14 @@ interface DropBuilderDrawerProps {
   open: boolean;
   activeRelease: ReleaseItem;
   isDefaultRelease: boolean;
+  canDelete: boolean;
+  emptyDraftCount: number;
   onLivePreview: (release: ReleaseItem) => void;
   onSaveRelease: (release: ReleaseItem) => void;
   onRevertPreview: (snapshot: ReleaseItem) => void;
   onDeleteRelease: (id: string) => void;
+  onDiscardDraft: (id: string, restoreId?: string) => void;
+  onClearEmptyDrafts?: () => void;
   onResetAllDefaults: () => void;
   onCreateShareUrl?: (mode: "drop" | "review", releaseOverride?: ReleaseItem) => Promise<string>;
   onClose: () => void;
@@ -239,10 +244,14 @@ export function DropBuilderDrawer({
   open,
   activeRelease,
   isDefaultRelease,
+  canDelete,
+  emptyDraftCount,
   onLivePreview,
   onSaveRelease,
   onRevertPreview,
   onDeleteRelease,
+  onDiscardDraft,
+  onClearEmptyDrafts,
   onResetAllDefaults,
   onCreateShareUrl,
   onClose,
@@ -250,6 +259,8 @@ export function DropBuilderDrawer({
 }: DropBuilderDrawerProps) {
   const { mounted, state, onTransitionEnd, onAnimationEnd } = usePresence(open, 360);
   const snapshotRef = useRef<ReleaseItem>(structuredClone(activeRelease));
+  const preBlankSnapshotRef = useRef<ReleaseItem | null>(null);
+  const unsavedBlankIdRef = useRef<string | null>(null);
   const [draft, setDraft] = useState<ReleaseItem>(() => structuredClone(activeRelease));
   const [fetchingYt, setFetchingYt] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
@@ -264,6 +275,8 @@ export function DropBuilderDrawer({
     if (open && !wasOpenRef.current) {
       const cloned = structuredClone(activeRelease);
       snapshotRef.current = cloned;
+      preBlankSnapshotRef.current = null;
+      unsavedBlankIdRef.current = null;
       setDraft(structuredClone(cloned));
       setCreditsOpen(false);
       setCuesOpen(false);
@@ -300,6 +313,7 @@ export function DropBuilderDrawer({
     }
     const baseDraft = isDefaultRelease ? stripDefaultTemplateFields(draft) : draft;
     const updated = buildAutoFilledReleaseFromYouTube(baseDraft, info, raw);
+    unsavedBlankIdRef.current = null;
     pushLive(updated);
     onSaveRelease(updated);
     if (info.source === "youtube-watch") {
@@ -395,6 +409,7 @@ export function DropBuilderDrawer({
         cues: nextCues,
       };
 
+      unsavedBlankIdRef.current = null;
       pushLive(updated);
       onSaveRelease(updated);
       onNotify(
@@ -531,6 +546,7 @@ export function DropBuilderDrawer({
           melody: [],
         },
       };
+      unsavedBlankIdRef.current = null;
       pushLive(updated);
       onSaveRelease(updated);
       onNotify(
@@ -578,6 +594,12 @@ export function DropBuilderDrawer({
   };
 
   const handleCreateNewBlank = () => {
+    const previousId = unsavedBlankIdRef.current;
+    if (!previousId) {
+      preBlankSnapshotRef.current = structuredClone(snapshotRef.current);
+    } else if (isEmptyDraftRelease(draft)) {
+      onDiscardDraft(previousId);
+    }
     const id = `studio-drop-${Date.now().toString().slice(-4)}`;
     const fresh: ReleaseItem = {
       id,
@@ -611,13 +633,13 @@ export function DropBuilderDrawer({
       provenance: [],
       links: {},
     };
+    unsavedBlankIdRef.current = id;
     snapshotRef.current = structuredClone(fresh);
     setCreditsOpen(false);
     setCuesOpen(false);
     setProvenanceOpen(false);
     pushLive(fresh);
-    onSaveRelease(fresh);
-    onNotify("Started a blank release draft.");
+    onNotify("Started a blank draft. Add details or media to save it.");
   };
 
   const handleCopyShareUrl = async () => {
@@ -729,12 +751,47 @@ export function DropBuilderDrawer({
     );
   };
 
+  const handleCloseWithSave = () => {
+    if (unsavedBlankIdRef.current === draft.id && isEmptyDraftRelease(draft)) {
+      onDiscardDraft(draft.id, preBlankSnapshotRef.current?.id);
+      unsavedBlankIdRef.current = null;
+      preBlankSnapshotRef.current = null;
+      onClose();
+      return;
+    }
+    unsavedBlankIdRef.current = null;
+    preBlankSnapshotRef.current = null;
+    onSaveRelease(draft);
+    onClose();
+  };
+
   const handleRevertAndClose = () => {
+    if (unsavedBlankIdRef.current === draft.id) {
+      onDiscardDraft(draft.id, preBlankSnapshotRef.current?.id);
+      unsavedBlankIdRef.current = null;
+      preBlankSnapshotRef.current = null;
+      onClose();
+      return;
+    }
     const reverted = structuredClone(snapshotRef.current);
     setDraft(reverted);
     onRevertPreview(reverted);
     onClose();
   };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (document.querySelector(".info-popover, .release-switcher-menu")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      handleCloseWithSave();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  });
 
   if (!mounted) return null;
 
@@ -747,10 +804,7 @@ export function DropBuilderDrawer({
       aria-label="Studio Drop Builder"
       onTransitionEnd={onTransitionEnd}
       onAnimationEnd={onAnimationEnd}
-      onClick={() => {
-        onSaveRelease(draft);
-        onClose();
-      }}
+      onClick={handleCloseWithSave}
     >
       <aside className="liquid-glass-overlay drawer-panel" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-header">
@@ -764,17 +818,35 @@ export function DropBuilderDrawer({
                 : "Edits preview live on the page in real time."}
             </span>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <button type="button" className="liquid-glass btn-glass-pill" onClick={handleCreateNewBlank}>
               New Blank
             </button>
+            {canDelete && (
+              <button
+                type="button"
+                className="liquid-glass-circle icon-circle-sm"
+                onClick={() => {
+                  const isTempBlank = unsavedBlankIdRef.current === draft.id;
+                  unsavedBlankIdRef.current = null;
+                  if (isTempBlank) {
+                    onDiscardDraft(draft.id, preBlankSnapshotRef.current?.id);
+                  } else {
+                    onDeleteRelease(draft.id);
+                  }
+                  preBlankSnapshotRef.current = null;
+                  onClose();
+                }}
+                aria-label={`Delete ${draft.title.trim() || "Unnamed"}`}
+                title="Delete this drop"
+              >
+                <Trash2 size={15} />
+              </button>
+            )}
             <button
               type="button"
               className="liquid-glass-circle icon-circle-sm"
-              onClick={() => {
-                onSaveRelease(draft);
-                onClose();
-              }}
+              onClick={handleCloseWithSave}
               aria-label="Close builder"
             >
               <X size={16} />
@@ -1601,12 +1673,19 @@ export function DropBuilderDrawer({
               <RotateCcw size={13} />
               <span>Revert Changes</span>
             </button>
-            {!isDefaultRelease && (
+            {canDelete && (
               <button
                 type="button"
                 className="liquid-glass btn-glass-pill"
                 onClick={() => {
-                  onDeleteRelease(draft.id);
+                  const isTempBlank = unsavedBlankIdRef.current === draft.id;
+                  unsavedBlankIdRef.current = null;
+                  if (isTempBlank) {
+                    onDiscardDraft(draft.id, preBlankSnapshotRef.current?.id);
+                  } else {
+                    onDeleteRelease(draft.id);
+                  }
+                  preBlankSnapshotRef.current = null;
                   onClose();
                 }}
               >
@@ -1614,10 +1693,24 @@ export function DropBuilderDrawer({
                 <span>Delete Drop</span>
               </button>
             )}
+            {emptyDraftCount > 0 && onClearEmptyDrafts && (
+              <button
+                type="button"
+                className="liquid-glass btn-glass-pill"
+                onClick={() => {
+                  onClearEmptyDrafts();
+                }}
+              >
+                <Trash2 size={13} />
+                <span>Clear {emptyDraftCount} Empty</span>
+              </button>
+            )}
             <button
               type="button"
               className="liquid-glass btn-glass-pill"
               onClick={() => {
+                unsavedBlankIdRef.current = null;
+                preBlankSnapshotRef.current = null;
                 onResetAllDefaults();
                 onClose();
               }}

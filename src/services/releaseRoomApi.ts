@@ -206,21 +206,46 @@ export async function deleteReleaseInDb(id: string): Promise<boolean> {
   return true;
 }
 
+export async function deleteReleasesInDb(ids: string[]): Promise<boolean> {
+  if (!supabase || !isSupabaseConfigured || ids.length === 0) return false;
+  const { error } = await supabase.from("releases").delete().in("id", ids);
+  if (error) {
+    console.warn("Supabase deleteReleasesInDb failed:", error.message);
+    return false;
+  }
+  return true;
+}
+
 export async function resetCatalogInDb(
   defaults: ReleaseItem[],
   defaultPins: ReviewPin[]
 ): Promise<boolean> {
   if (!supabase || !isSupabaseConfigured) return false;
 
-  const defaultIds = defaults.map((r) => r.id);
-  const { error: delReleasesErr } = await supabase
+  const defaultIdSet = new Set(defaults.map((r) => r.id));
+  const { data: existingRows, error: listErr } = await supabase
     .from("releases")
-    .delete()
-    .not("id", "in", `(${defaultIds.map((id) => `"${id}"`).join(",")})`);
+    .select("id");
 
-  if (delReleasesErr) {
-    console.warn("Supabase resetCatalog delete custom releases failed:", delReleasesErr.message);
+  if (listErr) {
+    console.warn("Supabase resetCatalog list releases failed:", listErr.message);
     return false;
+  }
+
+  const idsToDelete = (existingRows ?? [])
+    .map((r: { id: string }) => r.id)
+    .filter((id) => !defaultIdSet.has(id));
+
+  if (idsToDelete.length > 0) {
+    const { error: delReleasesErr } = await supabase
+      .from("releases")
+      .delete()
+      .in("id", idsToDelete);
+
+    if (delReleasesErr) {
+      console.warn("Supabase resetCatalog delete custom releases failed:", delReleasesErr.message);
+      return false;
+    }
   }
 
   const defaultRows = defaults.map((rel, idx) => ({
